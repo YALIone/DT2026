@@ -1,11 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { io, type Socket } from 'socket.io-client';
+import { io } from 'socket.io-client';
+import { api } from '../lib/api';
 import { API_URL, tokenStore } from '../lib/config';
 import { useLatest } from '../lib/hooks';
+import { PollingTransport, SocketTransport, type RealtimeTransport } from '../lib/realtime';
 import { useAuth } from './AuthContext';
 
 interface RealtimeValue {
-  socket: Socket | null;
+  /** The active realtime connection (Socket.IO or HTTP polling), or null while connecting. */
+  socket: RealtimeTransport | null;
   connected: boolean;
   onlineUserIds: Set<string>;
   unreadDmCount: number;
@@ -14,10 +17,20 @@ interface RealtimeValue {
 
 const RealtimeContext = createContext<RealtimeValue | null>(null);
 
+function createSocketTransport(): RealtimeTransport {
+  // Same origin: the session cookie rides along with the handshake. Separate API host: send the token.
+  const options = {
+    withCredentials: true,
+    transports: ['websocket', 'polling'],
+    auth: (cb: (data: { token?: string }) => void) => cb({ token: tokenStore.get() ?? undefined }),
+  };
+  return new SocketTransport(API_URL ? io(API_URL, options) : io(options));
+}
+
 export function RealtimeProvider({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
   const userId = user?.id;
-  const [socket, setSocket] = useState<Socket | null>(null);
+  const [socket, setSocket] = useState<RealtimeTransport | null>(null);
   const [connected, setConnected] = useState(false);
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(() => new Set());
   const [unreadDmCount, setUnreadDmCount] = useState(0);
@@ -25,26 +38,34 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!userId) return;
-    // Same origin: the session cookie rides along with the handshake. Separate API host: send the token.
-    const options = {
-      withCredentials: true,
-      transports: ['websocket', 'polling'],
-      auth: (cb: (data: { token?: string }) => void) => cb({ token: tokenStore.get() ?? undefined }),
-    };
-    const s = API_URL ? io(API_URL, options) : io(options);
-    s.on('connect', () => setConnected(true));
-    s.on('disconnect', () => setConnected(false));
-    s.on('connect_error', (err) => {
-      setConnected(false);
-      if (err.message === 'unauthorized') void logoutRef.current();
-    });
-    s.on('presence:update', ({ onlineUserIds }: { onlineUserIds: string[] }) => {
-      setOnlineUserIds(new Set(onlineUserIds));
-    });
-    s.on('dm:unread', ({ count }: { count: number }) => setUnreadDmCount(count));
-    setSocket(s);
+    let cancelled = false;
+    let transport: RealtimeTransport | null = null;
+
+    // The server says which transport it supports: WebSockets can't be held open on serverless hosts.
+    api
+      .health()
+      .then((h) => h.realtime)
+      .catch(() => 'socket' as const)
+      .then((mode) => {
+        if (cancelled) return;
+        const t = mode === 'polling' ? new PollingTransport() : createSocketTransport();
+        transport = t;
+        t.on('connect', () => setConnected(true));
+        t.on('disconnect', () => setConnected(false));
+        t.on('connect_error', (err: Error) => {
+          setConnected(false);
+          if (err.message === 'unauthorized') void logoutRef.current();
+        });
+        t.on('presence:update', ({ onlineUserIds }: { onlineUserIds: string[] }) => {
+          setOnlineUserIds(new Set(onlineUserIds));
+        });
+        t.on('dm:unread', ({ count }: { count: number }) => setUnreadDmCount(count));
+        setSocket(t);
+      });
+
     return () => {
-      s.disconnect();
+      cancelled = true;
+      transport?.close();
       setSocket(null);
       setConnected(false);
     };
@@ -65,7 +86,7 @@ export function useRealtime(): RealtimeValue {
   return ctx;
 }
 
-/** Subscribes to a Socket.IO event for the lifetime of the component; the handler may change freely. */
+/** Subscribes to a realtime event for the lifetime of the component; the handler may change freely. */
 export function useSocketEvent<T>(event: string, handler: (payload: T) => void): void {
   const { socket } = useRealtime();
   const handlerRef = useLatest(handler);
@@ -79,12 +100,8 @@ export function useSocketEvent<T>(event: string, handler: (payload: T) => void):
   }, [socket, event, handlerRef]);
 }
 
-/** Emits an event and waits for the server's acknowledgement. */
-export async function emitWithAck<T>(socket: Socket | null, event: string, payload: unknown): Promise<T> {
+/** Sends an event and waits for the server's acknowledgement. */
+export async function emitWithAck<T>(socket: RealtimeTransport | null, event: string, payload: unknown): Promise<T> {
   if (!socket || !socket.connected) throw new Error('You are offline. Reconnecting…');
-  try {
-    return (await socket.timeout(8000).emitWithAck(event, payload)) as T;
-  } catch {
-    throw new Error('The server did not respond in time. Please try again.');
-  }
+  return socket.request<T>(event, payload);
 }

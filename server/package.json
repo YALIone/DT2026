@@ -9,12 +9,13 @@
     "migrate:dev": "prisma migrate dev",
     "predev": "prisma migrate deploy",
     "dev": "tsx watch src/index.ts",
-    "build": "prisma generate && tsc -p tsconfig.json",
+    "build": "node scripts/embed-migrations.mjs && prisma generate && tsc -p tsconfig.json",
     "prestart": "prisma migrate deploy",
     "start": "node dist/index.js",
     "seed": "tsx src/scripts/seed.ts",
     "seed:reset": "tsx src/scripts/seed.ts --reset",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p ../api/tsconfig.json",
+    "db:embed": "node scripts/embed-migrations.mjs"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
@@ -28,6 +29,8 @@
     "typescript": "^5.9.3"
   },
   "dependencies": {
+    "@libsql/client": "^0.18.0",
+    "@prisma/adapter-libsql": "^6.19.3",
     "@prisma/client": "^6.19.3",
     "bcryptjs": "^2.4.3",
     "cookie": "^1.1.1",

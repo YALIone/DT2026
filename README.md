@@ -41,7 +41,8 @@ sign in as a second attendee in a private window.
 | `npm run db:reset` | Wipe all data and re-seed the demo data |
 | `npm run build` | Type-check and build server (`server/dist`) and client (`client/dist`) |
 | `npm start` | Production mode: one server on :4000 serves API, Socket.IO and the built client |
-| `npm run typecheck` | Type-check both packages |
+| `npm run typecheck` | Type-check server, Vercel function and client |
+| `npm run db:embed` | Re-embed Prisma migrations for runtime schema setup (after adding a migration) |
 
 `npm run dev` and `npm start` apply pending migrations automatically. The server also seeds the demo
 data on first start when the database has no users (disable with `AUTO_SEED=false`).
@@ -49,38 +50,42 @@ data on first start when the database has no users (disable with `AUTO_SEED=fals
 > **Windows note:** stop the dev server before running `npm install` or `npm run build`. A running
 > server locks Prisma's query engine file, and `prisma generate` then fails with `EPERM`.
 
-## Deploying
+## Deploying to Vercel (full stack)
 
-The backend is a long-running Express + Socket.IO server with a SQLite file, so it can't run as
-Vercel serverless functions. Deploy it as a normal Node service (Render, Railway, Fly.io, a VPS) and
-put the frontend on Vercel.
+Everything runs on one Vercel project: the React app is served statically and the Express API runs
+as a serverless function (`api/index.ts`). `vercel.json` rewrites `/api/*` to that function **before**
+the SPA fallback to `index.html`. Without that rule, POST requests to `/api/...` hit the static
+`index.html` and return 405.
 
-**Backend (e.g. Render web service, root directory = repo root)**
-
-- Build: `npm ci && npm run build -w server`
-- Start: `npm start`
-- Attach a persistent disk and point `DATABASE_URL` at it.
-- Environment:
-
-| Variable | Value |
+| Concern | How it works on Vercel |
 | --- | --- |
-| `NODE_ENV` | `production` |
-| `JWT_SECRET` | a long random string |
-| `CLIENT_ORIGIN` | `https://your-app.vercel.app` (comma-separate extra preview URLs) |
-| `DATABASE_URL` | `file:/var/data/confnet.db` (on the persistent disk) |
-| `TRUST_PROXY` | `1` |
+| API | `api/index.ts` → `server/src/serverless.ts`: the same Express app, without `listen()` |
+| Database | `DATABASE_URL=libsql://…` (Turso) is persistent and shared. If unset, `/tmp/confnet.db` is used: ephemeral and per instance, for quick demos only |
+| Schema & seed | Created at cold start from the embedded Prisma migrations (no CLI needed); an empty database gets the demo data |
+| Realtime | WebSockets can't stay open in serverless functions, so the client polls `GET /api/realtime/poll` (every 2.5 s while visible). Chat, typing indicators, presence, unread counts and live posts all work. Locally, Socket.IO is still used |
+| Auth | Same-origin HTTP-only `Secure` cookie. Without `JWT_SECRET`, a random secret is generated once and stored in the database |
 
-**Frontend (Vercel).** `vercel.json` installs only the `client` workspace and serves `client/dist`
-with an SPA fallback. In Vercel, import the repo with the root directory left as the repo root, and set:
+**Steps**
 
-| Variable | Value |
-| --- | --- |
-| `VITE_API_URL` | `https://your-api.onrender.com` (no trailing slash) |
+1. Create a database (recommended): `turso db create confnet`, then `turso db show confnet --url` and
+   `turso db tokens create confnet`.
+2. In Vercel → Project → Settings → Environment Variables, add:
 
-`VITE_API_URL` is baked in at build time, so redeploy after changing it. When it is set, the client
-sends the session as a Bearer token (kept in `localStorage`) instead of the HTTP-only cookie, because
-browsers don't reliably send cookies to a different site. When it is empty (local dev, or the API
-serving the built client itself), the cookie is used.
+   | Variable | Value |
+   | --- | --- |
+   | `DATABASE_URL` | `libsql://confnet-<org>.turso.io` |
+   | `DATABASE_AUTH_TOKEN` | the Turso token |
+   | `JWT_SECRET` | a long random string (optional but recommended) |
+
+   Leave `VITE_API_URL` unset. The app calls its own `/api`.
+3. Redeploy. The first request creates the tables and seeds the demo data (`demo@conf.app` / `password123`).
+
+Without step 1–2 the app still works for a demo on `/tmp`, but data resets on cold starts and can
+differ between concurrently running instances.
+
+**Hosting the API elsewhere** (Render, Railway, Fly.io) is also supported: run `npm ci && npm run build -w server`,
+start with `npm start`, set `NODE_ENV=production`, `CLIENT_ORIGIN=<frontend URL>` and `TRUST_PROXY=1`, and set
+`VITE_API_URL` on the frontend. The client then uses Bearer tokens and Socket.IO.
 
 ## Tech stack
 
@@ -166,17 +171,19 @@ All routes except register/login/logout require a valid session (cookie or `Auth
   hashes are never returned.
 - All input is validated with Zod (length limits, tag limits, types). JSON bodies are capped at 100 KB.
   Auth endpoints are rate-limited, and chat sends are throttled per socket.
-- In production, set a strong `JWT_SECRET` (the server refuses to start without one), serve over HTTPS,
-  and set `CLIENT_ORIGIN` if the client is hosted on a different origin.
+- In production, set a strong `JWT_SECRET` (otherwise a random one is generated and kept in the database),
+  serve over HTTPS, and set `CLIENT_ORIGIN` if the client is hosted on a different origin.
 
 ## Configuration (`server/.env`)
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `DATABASE_URL` | `file:./dev.db` | SQLite file, relative to `server/prisma/` |
-| `JWT_SECRET` | random (setup) | Token signing secret, required in production |
+| `DATABASE_URL` | `file:./dev.db` | SQLite file (relative to `server/prisma/`) or `libsql://…` for Turso |
+| `JWT_SECRET` | random (setup) | Token signing secret; if unset, one is generated and stored in the database |
 | `PORT` | `4000` | API / Socket.IO port |
 | `CLIENT_ORIGIN` | `http://localhost:5173` | Allowed CORS origin(s), comma-separated |
 | `AUTO_SEED` | `true` | Seed demo data when the database is empty |
-| `COOKIE_SECURE` | `true` in production | Mark the session cookie as `Secure` |
+| `DATABASE_AUTH_TOKEN` | – | Auth token for a Turso / libSQL database |
+| `REALTIME_MODE` | `socket` (`polling` on Vercel) | Realtime transport |
+| `COOKIE_SECURE` | `true` in production / on Vercel | Mark the session cookie as `Secure` |
 | `TRUST_PROXY` | `loopback` | Proxies trusted for client IPs (rate limiting); `1` behind Render/Railway |

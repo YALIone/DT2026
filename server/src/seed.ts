@@ -82,6 +82,7 @@ export async function seedDatabase(prisma: PrismaClient): Promise<void> {
   for (const [index, a] of attendees.entries()) {
     const user = await prisma.user.create({
       data: {
+        id: `seed-${a.key}`,
         name: a.name,
         email: a.email,
         passwordHash,
@@ -138,6 +139,7 @@ export async function seedDatabase(prisma: PrismaClient): Promise<void> {
   // Community posts
   const dinner = await prisma.post.create({
     data: {
+      id: 'seed-post-dinner',
       authorId: ids.tomas,
       type: 'MEETUP',
       title: 'Tapas dinner in the old town 🍷',
@@ -152,6 +154,7 @@ export async function seedDatabase(prisma: PrismaClient): Promise<void> {
   });
   const games = await prisma.post.create({
     data: {
+      id: 'seed-post-games',
       authorId: ids.lukas,
       type: 'MEETUP',
       title: 'Board games & craft beer night',
@@ -166,6 +169,7 @@ export async function seedDatabase(prisma: PrismaClient): Promise<void> {
   });
   const llmRecap = await prisma.post.create({
     data: {
+      id: 'seed-post-llmrecap',
       authorId: ids.priya,
       type: 'DISCUSSION',
       title: 'Recap: LLM-assisted intrusion detection, hype vs. reality',
@@ -178,6 +182,7 @@ export async function seedDatabase(prisma: PrismaClient): Promise<void> {
   });
   const pqc = await prisma.post.create({
     data: {
+      id: 'seed-post-pqc',
       authorId: ids.maya,
       type: 'DISCUSSION',
       title: 'PQC migration: what is your realistic timeline?',
@@ -226,6 +231,7 @@ export async function seedDatabase(prisma: PrismaClient): Promise<void> {
 
 export async function clearDatabase(prisma: PrismaClient): Promise<void> {
   await prisma.$transaction([
+    prisma.realtimeEvent.deleteMany(),
     prisma.comment.deleteMany(),
     prisma.postParticipant.deleteMany(),
     prisma.post.deleteMany(),

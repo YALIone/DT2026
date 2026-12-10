@@ -9,7 +9,7 @@ export async function createGeneralMessage(senderId: string, content: string) {
     include: generalMessageInclude,
   });
   const dto = toGeneralMessage(message);
-  emitToAll('general:message', dto);
+  await emitToAll('general:message', dto);
   return dto;
 }
 
@@ -18,7 +18,7 @@ export async function getUnreadCount(userId: string): Promise<number> {
 }
 
 export async function pushUnreadCount(userId: string): Promise<void> {
-  emitToUser(userId, 'dm:unread', { count: await getUnreadCount(userId) });
+  await emitToUser(userId, 'dm:unread', { count: await getUnreadCount(userId) });
 }
 
 export async function createDirectMessage(senderId: string, receiverId: string, content: string) {
@@ -28,8 +28,8 @@ export async function createDirectMessage(senderId: string, receiverId: string, 
 
   const message = await prisma.directMessage.create({ data: { senderId, receiverId, content } });
   const dto = toDirectMessage(message);
-  emitToUser(receiverId, 'dm:message', dto);
-  emitToUser(senderId, 'dm:message', dto);
+  await emitToUser(receiverId, 'dm:message', dto);
+  await emitToUser(senderId, 'dm:message', dto);
   await pushUnreadCount(receiverId);
   return dto;
 }
@@ -41,7 +41,7 @@ export async function markConversationRead(userId: string, partnerId: string): P
     data: { isRead: true },
   });
   if (result.count > 0) {
-    emitToUser(partnerId, 'dm:read', { readerId: userId });
+    await emitToUser(partnerId, 'dm:read', { readerId: userId });
     await pushUnreadCount(userId);
   }
   return result.count;

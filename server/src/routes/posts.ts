@@ -55,7 +55,7 @@ router.post('/', async (req, res) => {
   });
 
   const post = await loadPost(created.id);
-  emitToAll('post:upsert', post);
+  await emitToAll('post:upsert', post);
   res.status(201).json({ post });
 });
 
@@ -69,7 +69,7 @@ router.delete('/:id', async (req, res) => {
   if (!post) throw new HttpError(404, 'Post not found');
   if (post.authorId !== me) throw new HttpError(403, 'Only the author can delete this post');
   await prisma.post.delete({ where: { id: req.params.id } });
-  emitToAll('post:deleted', { id: req.params.id });
+  await emitToAll('post:deleted', { id: req.params.id });
   res.json({ ok: true });
 });
 
@@ -99,7 +99,7 @@ router.post('/:id/rsvp', async (req, res) => {
   });
 
   const post = await loadPost(postId);
-  emitToAll('post:upsert', post);
+  await emitToAll('post:upsert', post);
   res.json({ post, joined });
 });
 
@@ -127,7 +127,7 @@ router.post('/:id/comments', async (req, res) => {
     }),
   );
   const commentCount = await prisma.comment.count({ where: { postId: req.params.id } });
-  emitToAll('post:comment', { postId: req.params.id, comment, commentCount });
+  await emitToAll('post:comment', { postId: req.params.id, comment, commentCount });
   res.status(201).json({ comment, commentCount });
 });
 
@@ -138,7 +138,7 @@ router.delete('/:id/comments/:commentId', async (req, res) => {
   if (comment.authorId !== me) throw new HttpError(403, 'Only the author can delete this comment');
   await prisma.comment.delete({ where: { id: comment.id } });
   const commentCount = await prisma.comment.count({ where: { postId: req.params.id } });
-  emitToAll('post:comment-deleted', { postId: req.params.id, commentId: comment.id, commentCount });
+  await emitToAll('post:comment-deleted', { postId: req.params.id, commentId: comment.id, commentCount });
   res.json({ ok: true, commentCount });
 });
 

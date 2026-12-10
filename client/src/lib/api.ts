@@ -110,6 +110,22 @@ export interface CreatePostInput {
 }
 
 export const api = {
+  health: () => request<{ ok: true; realtime: 'socket' | 'polling' }>('GET', '/health'),
+
+  // Realtime over HTTP (serverless hosting)
+  realtimePoll: (after?: number) =>
+    request<{
+      cursor: number;
+      events: Array<{ type: string; payload: unknown }>;
+      onlineUserIds: string[];
+      unreadCount: number;
+    }>('GET', `/realtime/poll${query({ after: after === undefined ? undefined : String(after) })}`),
+  sendTyping: (input: { scope: 'general'; isTyping: boolean } | { scope: 'dm'; to: string; isTyping: boolean }) =>
+    request<{ ok: true }>('POST', '/realtime/typing', input),
+  sendGeneral: (content: string) => request<{ message: GeneralMessage }>('POST', '/general', { content }),
+  sendDirect: (userId: string, content: string) =>
+    request<{ message: DirectMessage }>('POST', `/dm/with/${encodeURIComponent(userId)}`, { content }),
+
   // Auth
   me: () => request<{ user: SelfUser }>('GET', '/auth/me'),
   login: async (email: string, password: string) => {

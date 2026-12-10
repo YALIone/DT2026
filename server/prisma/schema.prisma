@@ -4,7 +4,11 @@
 //   - tags are stored as a JSON-encoded string array
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  // "native" for local development; rhel-openssl-3.0.x for Vercel's Node.js runtime (Amazon Linux 2023).
+  binaryTargets   = ["native", "rhel-openssl-3.0.x"]
+  // Lets the client talk to Turso / libSQL through @prisma/adapter-libsql.
+  previewFeatures = ["driverAdapters"]
 }
 
 datasource db {
@@ -21,6 +25,8 @@ model User {
   bio          String   @default("")
   tags         String   @default("[]")
   avatarColor  String   @default("#4f46e5")
+  // Last authenticated poll; used for presence when realtime runs over HTTP polling.
+  lastSeenAt   DateTime?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -102,4 +108,23 @@ model Comment {
   author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
 
   @@index([postId, createdAt])
+}
+
+// Realtime events for the HTTP-polling transport (serverless hosting, where WebSockets are unavailable).
+// audience is "*" for everyone or a single user id. Rows are pruned after a few minutes.
+model RealtimeEvent {
+  id        Int      @id @default(autoincrement())
+  audience  String
+  type      String
+  payload   String
+  createdAt DateTime @default(now())
+
+  @@index([audience, id])
+  @@index([createdAt])
+}
+
+// Small key/value store, e.g. the generated JWT secret when JWT_SECRET is not configured.
+model AppSetting {
+  key   String @id
+  value String
 }

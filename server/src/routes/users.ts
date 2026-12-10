@@ -56,7 +56,7 @@ router.patch('/me', async (req, res) => {
     select: selfUserSelect,
   });
   await updateUserSockets(me, user.name);
-  emitToAll('user:updated', toPublicUser(user));
+  await emitToAll('user:updated', toPublicUser(user));
   res.json({ user: toSelfUser(user) });
 });
 

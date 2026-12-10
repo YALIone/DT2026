@@ -1,8 +1,10 @@
 // Seeds demo data. Without flags it only seeds an empty database; with --reset it wipes everything first.
+import { ensureSchema } from '../db/schema';
 import { prisma } from '../prisma';
 import { clearDatabase, DEMO_EMAIL, DEMO_PASSWORD, seedDatabase } from '../seed';
 
 async function main() {
+  await ensureSchema(prisma);
   const reset = process.argv.includes('--reset');
   if (reset) {
     await clearDatabase(prisma);

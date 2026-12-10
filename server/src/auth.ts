@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { config } from './config';
 import { HttpError } from './errors';
 import { prisma } from './prisma';
+import { getJwtSecret } from './secrets';
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -14,14 +15,14 @@ declare global {
 }
 
 export function signToken(userId: string): string {
-  return jwt.sign({ sub: userId }, config.jwtSecret, { expiresIn: config.jwtExpiresInSeconds });
+  return jwt.sign({ sub: userId }, getJwtSecret(), { expiresIn: config.jwtExpiresInSeconds });
 }
 
 /** Returns the user id the token was issued for, or null when the token is missing, invalid or expired. */
 export function verifyToken(token: string | undefined | null): string | null {
   if (!token) return null;
   try {
-    const payload = jwt.verify(token, config.jwtSecret);
+    const payload = jwt.verify(token, getJwtSecret());
     return typeof payload === 'object' && typeof payload.sub === 'string' ? payload.sub : null;
   } catch {
     return null;
