@@ -1,4 +1,3 @@
-import { Compass } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Layout from './components/Layout';
@@ -16,8 +15,8 @@ import RegisterPage from './pages/RegisterPage';
 
 function FullScreenLoader() {
   return (
-    <div className="flex h-dvh items-center justify-center">
-      <Spinner className="h-8 w-8" />
+    <div className="flex h-dvh items-center justify-center text-muted">
+      <Spinner className="h-5 w-5" />
     </div>
   );
 }
@@ -41,12 +40,10 @@ function NotFound() {
   return (
     <div className="flex h-full items-center justify-center">
       <EmptyState
-        icon={Compass}
         title="Page not found"
-        description="The page you are looking for does not exist."
         action={
-          <Link to="/" className="btn btn-primary">
-            Back to the app
+          <Link to="/" className="link">
+            Go back
           </Link>
         }
       />

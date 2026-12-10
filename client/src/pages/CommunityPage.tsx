@@ -1,19 +1,19 @@
-import { LayoutGrid, Moon, Plus, Presentation, Radar, Search, SearchX, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Search } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import CreatePostModal from '../components/CreatePostModal';
 import PostCard from '../components/PostCard';
 import TagPill from '../components/TagPill';
-import { Alert, EmptyState, LoadingBlock, PageHeader } from '../components/ui';
+import { Alert, EmptyState, LoadingBlock, Page, PageHeader } from '../components/ui';
 import { useSocketEvent } from '../context/RealtimeContext';
 import { api, errorMessage } from '../lib/api';
 import { useDebouncedValue, useTicker } from '../lib/hooks';
 import type { Post, PostType, PublicUser } from '../lib/types';
 
-const FILTERS: Array<{ value: PostType | undefined; label: string; icon: typeof Moon }> = [
-  { value: undefined, label: 'All', icon: LayoutGrid },
-  { value: 'MEETUP', label: 'Evening Integration', icon: Moon },
-  { value: 'DISCUSSION', label: 'Conference Discussion', icon: Presentation },
+const FILTERS: Array<{ value: PostType | undefined; label: string }> = [
+  { value: undefined, label: 'All' },
+  { value: 'MEETUP', label: 'Evening Integration' },
+  { value: 'DISCUSSION', label: 'Conference Discussion' },
 ];
 
 function matchesFilters(post: Post, type: PostType | undefined, tag: string | null, q: string): boolean {
@@ -104,106 +104,85 @@ export default function CommunityPage() {
     ),
   );
 
-  const counts = useMemo(() => {
-    const meetups = posts?.filter((p) => p.type === 'MEETUP').length ?? 0;
-    return { meetups, discussions: (posts?.length ?? 0) - meetups };
-  }, [posts]);
-
   const filtered = !!(type || tag || debouncedQuery);
 
   return (
-    <div className="scrollbar-thin h-full overflow-y-auto">
-      <div className="mx-auto max-w-3xl space-y-5 px-4 py-6 sm:px-6">
-        <PageHeader
-          icon={Radar}
-          title="Community"
-          subtitle="Evening meetups and session discussions from fellow attendees"
-          actions={
-            <button type="button" onClick={() => setCreating(true)} className="btn btn-primary">
-              <Plus className="h-4 w-4" /> New post
+    <Page width="max-w-2xl">
+      <PageHeader
+        title="Community"
+        actions={
+          <button type="button" onClick={() => setCreating(true)} className="btn btn-primary">
+            New post
+          </button>
+        }
+      />
+
+      <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-line">
+        {FILTERS.map((f) => {
+          const active = f.value === type;
+          return (
+            <button
+              key={f.label}
+              type="button"
+              onClick={() => updateParam('type', f.value)}
+              className={`-mb-px border-b py-2.5 text-sm transition ${
+                active ? 'border-ink font-medium text-ink' : 'border-transparent text-muted hover:text-ink'
+              }`}
+            >
+              {f.label}
             </button>
-          }
-        />
+          );
+        })}
+      </div>
 
-        <div className="card space-y-3 p-3">
-          <div className="scrollbar-thin flex gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1">
-            {FILTERS.map((f) => {
-              const active = f.value === type;
-              return (
-                <button
-                  key={f.label}
-                  type="button"
-                  onClick={() => updateParam('type', f.value)}
-                  className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition ${
-                    active ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <f.icon className="h-4 w-4" />
-                  {f.label}
-                </button>
-              );
-            })}
-          </div>
-          <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              className="input pl-10"
-              placeholder="Search posts by keyword, place, author or tag…"
-              aria-label="Search posts"
-            />
-          </div>
-          {(tag || filtered) && (
-            <div className="flex flex-wrap items-center gap-2 px-1 text-sm text-slate-600">
-              {tag && (
-                <>
-                  <span>Tagged</span>
-                  <TagPill tag={tag} active onRemove={() => updateParam('tag', null)} />
-                </>
-              )}
-              {posts && (
-                <span className="text-slate-500">
-                  {posts.length} {posts.length === 1 ? 'post' : 'posts'}
-                  {!type && posts.length > 0 && ` · ${counts.meetups} meetups, ${counts.discussions} discussions`}
-                </span>
-              )}
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm ml-auto"
-                onClick={() => {
-                  setQuery('');
-                  setParams({}, { replace: true });
-                }}
-              >
-                <X className="h-3.5 w-3.5" /> Clear
-              </button>
-            </div>
-          )}
+      <div className="mt-4 flex items-center gap-3">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-neutral-400" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="input pl-9"
+            placeholder="Search posts"
+            aria-label="Search posts"
+          />
         </div>
+        {tag && <TagPill tag={tag} active onRemove={() => updateParam('tag', null)} />}
+        {filtered && (
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              setQuery('');
+              setParams({}, { replace: true });
+            }}
+          >
+            Clear
+          </button>
+        )}
+      </div>
 
-        {error && <Alert onRetry={() => setAttempt((a) => a + 1)}>{error}</Alert>}
-        {!error && posts === null && <LoadingBlock label="Loading posts…" />}
-        {posts?.length === 0 && (
-          <div className="card">
-            {filtered ? (
-              <EmptyState icon={SearchX} title="No posts match your filters" description="Try another keyword or category." />
-            ) : (
-              <EmptyState
-                icon={Radar}
-                title="No posts yet"
-                description="Propose an evening meetup or start a discussion about a session."
-                action={
-                  <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
-                    <Plus className="h-4 w-4" /> Create the first post
-                  </button>
-                }
-              />
-            )}
+      <div className="mt-2">
+        {error && (
+          <div className="py-6">
+            <Alert onRetry={() => setAttempt((a) => a + 1)}>{error}</Alert>
           </div>
         )}
+        {!error && posts === null && <LoadingBlock />}
+        {posts?.length === 0 &&
+          (filtered ? (
+            <EmptyState title="No matching posts" />
+          ) : (
+            <EmptyState
+              title="No posts yet"
+              action={
+                <button type="button" className="link" onClick={() => setCreating(true)}>
+                  Write the first one
+                </button>
+              }
+            />
+          ))}
 
-        <div className="space-y-4">
+        <div className="divide-y divide-line">
           {posts?.map((post) => (
             <PostCard key={post.id} post={post} onChange={upsert} onDeleted={remove} onTagClick={(t) => updateParam('tag', t)} />
           ))}
@@ -216,6 +195,6 @@ export default function CommunityPage() {
         onClose={() => setCreating(false)}
         onCreated={(post) => setPosts((list) => (list && !list.some((p) => p.id === post.id) ? [post, ...list] : list))}
       />
-    </div>
+    </Page>
   );
 }

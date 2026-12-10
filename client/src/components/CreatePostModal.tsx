@@ -1,4 +1,3 @@
-import { Moon, Presentation, Send } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError, api, errorMessage } from '../lib/api';
 import { SUGGESTED_TAGS } from '../lib/tags';
@@ -37,23 +36,9 @@ const empty = (type: PostType): Form => ({
   tags: [],
 });
 
-const TYPES = [
-  {
-    type: 'MEETUP' as const,
-    icon: Moon,
-    title: 'Evening Integration',
-    description: 'Dinner, drinks, a city walk, board games…',
-    active: 'border-amber-400 bg-amber-50 ring-4 ring-amber-100',
-    iconColor: 'text-amber-600',
-  },
-  {
-    type: 'DISCUSSION' as const,
-    icon: Presentation,
-    title: 'Session Discussion',
-    description: 'Recap or debate a talk, workshop or topic',
-    active: 'border-sky-400 bg-sky-50 ring-4 ring-sky-100',
-    iconColor: 'text-sky-600',
-  },
+const TYPES: Array<{ type: PostType; label: string }> = [
+  { type: 'MEETUP', label: 'Evening meetup' },
+  { type: 'DISCUSSION', label: 'Session discussion' },
 ];
 
 function validate(f: Form): Errors {
@@ -129,26 +114,21 @@ export default function CreatePostModal({ open, initialType, onClose, onCreated 
   const isMeetup = form.type === 'MEETUP';
 
   return (
-    <Modal open={open} onClose={onClose} title="Create a community post" size="lg">
-      <form onSubmit={onSubmit} noValidate className="space-y-5 p-5">
+    <Modal open={open} onClose={onClose} title="New post" size="lg">
+      <form onSubmit={onSubmit} noValidate className="space-y-5 px-6 pt-4 pb-6">
         {formError && <Alert>{formError}</Alert>}
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="inline-flex rounded-md border border-line p-0.5" role="radiogroup" aria-label="Post type">
           {TYPES.map((t) => (
             <button
               key={t.type}
               type="button"
+              role="radio"
+              aria-checked={form.type === t.type}
               onClick={() => set('type', t.type)}
-              className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition ${
-                form.type === t.type ? t.active : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50'
-              }`}
-              aria-pressed={form.type === t.type}
+              className={`rounded px-3 py-1 text-sm transition ${form.type === t.type ? 'bg-ink text-white' : 'text-muted hover:text-ink'}`}
             >
-              <t.icon className={`mt-0.5 h-5 w-5 shrink-0 ${t.iconColor}`} />
-              <span>
-                <span className="block text-sm font-semibold text-slate-900">{t.title}</span>
-                <span className="block text-xs text-slate-500">{t.description}</span>
-              </span>
+              {t.label}
             </button>
           ))}
         </div>
@@ -163,41 +143,41 @@ export default function CreatePostModal({ open, initialType, onClose, onCreated 
             value={form.title}
             maxLength={140}
             onChange={(e) => set('title', e.target.value)}
-            placeholder={isMeetup ? 'e.g. Sushi dinner near the venue' : 'e.g. Thoughts on the zero-trust panel'}
+            placeholder={isMeetup ? 'Dinner near the venue' : 'Thoughts on the keynote'}
           />
           <FieldError message={errors.title} />
         </div>
 
         {isMeetup ? (
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-[1.3fr_1.3fr_0.7fr]">
             <div>
               <label htmlFor="post-time" className="label">
-                Date & time <span className="font-normal text-slate-400">(optional)</span>
+                When
               </label>
               <input id="post-time" type="datetime-local" className={input('eventTime')} value={form.eventTime} onChange={(e) => set('eventTime', e.target.value)} />
               <FieldError message={errors.eventTime} />
             </div>
             <div>
               <label htmlFor="post-location" className="label">
-                Location <span className="font-normal text-slate-400">(optional)</span>
+                Where
               </label>
               <input id="post-location" className={input('location')} maxLength={160} value={form.location} onChange={(e) => set('location', e.target.value)} placeholder="Hotel lobby" />
               <FieldError message={errors.location} />
             </div>
             <div>
               <label htmlFor="post-spots" className="label">
-                Max participants <span className="font-normal text-slate-400">(optional)</span>
+                Spots
               </label>
-              <input id="post-spots" type="number" min={2} max={1000} inputMode="numeric" className={input('maxSpots')} value={form.maxSpots} onChange={(e) => set('maxSpots', e.target.value)} placeholder="No limit" />
+              <input id="post-spots" type="number" min={2} max={1000} inputMode="numeric" className={input('maxSpots')} value={form.maxSpots} onChange={(e) => set('maxSpots', e.target.value)} placeholder="Any" />
               <FieldError message={errors.maxSpots} />
             </div>
           </div>
         ) : (
           <div>
             <label htmlFor="post-session" className="label">
-              Session / topic title <span className="font-normal text-slate-400">(optional)</span>
+              Session
             </label>
-            <input id="post-session" className={input('sessionTitle')} maxLength={160} value={form.sessionTitle} onChange={(e) => set('sessionTitle', e.target.value)} placeholder="e.g. Keynote: The Future of Threat Detection" />
+            <input id="post-session" className={input('sessionTitle')} maxLength={160} value={form.sessionTitle} onChange={(e) => set('sessionTitle', e.target.value)} placeholder="Keynote: Detection Engineering" />
             <FieldError message={errors.sessionTitle} />
           </div>
         )}
@@ -213,26 +193,26 @@ export default function CreatePostModal({ open, initialType, onClose, onCreated 
             className={`${input('content')} resize-y`}
             value={form.content}
             onChange={(e) => set('content', e.target.value)}
-            placeholder={isMeetup ? 'What is the plan? Who should join? Any costs or things to bring?' : 'Key takeaways, open questions, links to slides…'}
+            placeholder={isMeetup ? 'The plan' : 'Takeaways and questions'}
           />
           <FieldError message={errors.content} />
         </div>
 
         <div>
           <label htmlFor="post-tags" className="label">
-            Tags <span className="font-normal text-slate-400">(optional)</span>
+            Tags
           </label>
           <TagInput id="post-tags" value={form.tags} onChange={(tags) => set('tags', tags)} suggestions={isMeetup ? ['Food', 'Drinks', 'City Walk', 'Board Games', 'Sports'] : SUGGESTED_TAGS.slice(0, 8)} />
           <FieldError message={errors.tags} />
         </div>
 
-        <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+        <div className="flex justify-end gap-2 pt-2">
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             Cancel
           </button>
           <button type="submit" disabled={submitting} className="btn btn-primary">
-            {submitting ? <Spinner className="h-4 w-4 text-white" /> : <Send className="h-4 w-4" />}
-            Publish post
+            {submitting && <Spinner />}
+            Publish
           </button>
         </div>
       </form>

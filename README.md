@@ -49,9 +49,42 @@ data on first start when the database has no users (disable with `AUTO_SEED=fals
 > **Windows note:** stop the dev server before running `npm install` or `npm run build`. A running
 > server locks Prisma's query engine file, and `prisma generate` then fails with `EPERM`.
 
+## Deploying
+
+The backend is a long-running Express + Socket.IO server with a SQLite file, so it can't run as
+Vercel serverless functions. Deploy it as a normal Node service (Render, Railway, Fly.io, a VPS) and
+put the frontend on Vercel.
+
+**Backend (e.g. Render web service, root directory = repo root)**
+
+- Build: `npm ci && npm run build -w server`
+- Start: `npm start`
+- Attach a persistent disk and point `DATABASE_URL` at it.
+- Environment:
+
+| Variable | Value |
+| --- | --- |
+| `NODE_ENV` | `production` |
+| `JWT_SECRET` | a long random string |
+| `CLIENT_ORIGIN` | `https://your-app.vercel.app` (comma-separate extra preview URLs) |
+| `DATABASE_URL` | `file:/var/data/confnet.db` (on the persistent disk) |
+| `TRUST_PROXY` | `1` |
+
+**Frontend (Vercel).** `vercel.json` installs only the `client` workspace and serves `client/dist`
+with an SPA fallback. In Vercel, import the repo with the root directory left as the repo root, and set:
+
+| Variable | Value |
+| --- | --- |
+| `VITE_API_URL` | `https://your-api.onrender.com` (no trailing slash) |
+
+`VITE_API_URL` is baked in at build time, so redeploy after changing it. When it is set, the client
+sends the session as a Bearer token (kept in `localStorage`) instead of the HTTP-only cookie, because
+browsers don't reliably send cookies to a different site. When it is empty (local dev, or the API
+serving the built client itself), the cookie is used.
+
 ## Tech stack
 
-- **Frontend:** React 18, Vite, TypeScript, Tailwind CSS v4, lucide-react, React Router, socket.io-client
+- **Frontend:** React 18, Vite, TypeScript, Tailwind CSS v4, lucide-react, React Router 7, socket.io-client
 - **Backend:** Node.js, Express 5, TypeScript, Socket.IO, Zod validation
 - **Database:** SQLite via Prisma ORM (file at `server/prisma/dev.db`)
 - **Auth:** bcrypt password hashing (`bcryptjs`, 12 rounds) and JWT in an HTTP-only, `SameSite=Lax` cookie
@@ -146,3 +179,4 @@ All routes except register/login/logout require a valid session (cookie or `Auth
 | `CLIENT_ORIGIN` | `http://localhost:5173` | Allowed CORS origin(s), comma-separated |
 | `AUTO_SEED` | `true` | Seed demo data when the database is empty |
 | `COOKIE_SECURE` | `true` in production | Mark the session cookie as `Secure` |
+| `TRUST_PROXY` | `loopback` | Proxies trusted for client IPs (rate limiting); `1` behind Render/Railway |

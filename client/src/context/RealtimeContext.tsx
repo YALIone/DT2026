@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { io, type Socket } from 'socket.io-client';
+import { API_URL, tokenStore } from '../lib/config';
 import { useLatest } from '../lib/hooks';
 import { useAuth } from './AuthContext';
 
@@ -24,8 +25,13 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!userId) return;
-    // Same origin: the session cookie is sent with the handshake automatically.
-    const s = io({ withCredentials: true, transports: ['websocket', 'polling'] });
+    // Same origin: the session cookie rides along with the handshake. Separate API host: send the token.
+    const options = {
+      withCredentials: true,
+      transports: ['websocket', 'polling'],
+      auth: (cb: (data: { token?: string }) => void) => cb({ token: tokenStore.get() ?? undefined }),
+    };
+    const s = API_URL ? io(API_URL, options) : io(options);
     s.on('connect', () => setConnected(true));
     s.on('disconnect', () => setConnected(false));
     s.on('connect_error', (err) => {

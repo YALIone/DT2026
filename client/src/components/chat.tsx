@@ -1,4 +1,4 @@
-import { ArrowDown, Send } from 'lucide-react';
+import { ArrowDown, ArrowUp } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { formatDayLabel } from '../lib/format';
 import { Spinner } from './ui';
@@ -89,8 +89,8 @@ export function Composer({ placeholder, onSend, onTypingChange, disabled }: Comp
   const tooLong = value.length > MAX_LENGTH;
 
   return (
-    <div className="border-t border-slate-200 bg-white px-3 py-3 sm:px-4">
-      {error && <p className="mb-2 text-xs font-medium text-red-600">{error}</p>}
+    <div className="border-t border-line bg-white px-4 py-3 sm:px-6">
+      {error && <p className="mb-2 text-xs text-red-600">{error}</p>}
       <div className="flex items-end gap-2">
         <textarea
           ref={textareaRef}
@@ -100,37 +100,36 @@ export function Composer({ placeholder, onSend, onTypingChange, disabled }: Comp
           onKeyDown={onKeyDown}
           placeholder={placeholder}
           disabled={disabled}
-          className={`input scrollbar-thin max-h-40 min-h-11 resize-none ${tooLong ? 'input-error' : ''}`}
+          className={`scrollbar-thin max-h-40 min-h-9 flex-1 resize-none bg-transparent py-2 text-sm outline-none placeholder:text-neutral-400 disabled:text-muted ${
+            tooLong ? 'text-red-600' : ''
+          }`}
           aria-label="Message"
         />
         <button
           type="button"
           onClick={() => void submit()}
           disabled={!value.trim() || sending || disabled || tooLong}
-          className="btn btn-primary h-11 w-11 shrink-0 p-0"
+          className="btn btn-primary h-9 w-9 shrink-0 p-0"
           aria-label="Send message"
         >
-          {sending ? <Spinner className="h-4 w-4 text-white" /> : <Send className="h-4 w-4" />}
+          {sending ? <Spinner /> : <ArrowUp className="h-4 w-4" />}
         </button>
       </div>
-      <div className="mt-1 flex justify-between px-1 text-[11px] text-slate-400">
-        <span className="hidden sm:inline">Enter to send · Shift+Enter for a new line</span>
-        {value.length > MAX_LENGTH - 200 && (
-          <span className={tooLong ? 'font-semibold text-red-600' : ''}>
-            {value.length}/{MAX_LENGTH}
-          </span>
-        )}
-      </div>
+      {value.length > MAX_LENGTH - 200 && (
+        <p className={`mt-1 text-right text-[11px] ${tooLong ? 'text-red-600' : 'text-muted'}`}>
+          {value.length}/{MAX_LENGTH}
+        </p>
+      )}
     </div>
   );
 }
 
 export function DaySeparator({ iso }: { iso: string }) {
   return (
-    <div className="my-4 flex items-center gap-3 text-[11px] font-semibold tracking-wide text-slate-400 uppercase">
-      <div className="h-px flex-1 bg-slate-200" />
+    <div className="my-6 flex items-center gap-3 text-xs text-muted">
+      <div className="h-px flex-1 bg-line" />
       {formatDayLabel(iso)}
-      <div className="h-px flex-1 bg-slate-200" />
+      <div className="h-px flex-1 bg-line" />
     </div>
   );
 }
@@ -140,9 +139,9 @@ export function JumpToLatest({ onClick }: { onClick: () => void }) {
     <button
       type="button"
       onClick={onClick}
-      className="absolute bottom-4 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-lg hover:bg-brand-700"
+      className="absolute bottom-4 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-1 rounded-full border border-line bg-white px-3 py-1 text-xs shadow-sm hover:bg-canvas"
     >
-      <ArrowDown className="h-3.5 w-3.5" /> New messages
+      <ArrowDown className="h-3 w-3" /> New messages
     </button>
   );
 }

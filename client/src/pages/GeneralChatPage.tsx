@@ -1,8 +1,6 @@
-import { Globe, MessagesSquare, Users } from 'lucide-react';
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import Avatar from '../components/Avatar';
 import { Composer, DaySeparator, JumpToLatest, TypingDots, useChatScroll } from '../components/chat';
-import TagPill from '../components/TagPill';
 import { Alert, EmptyState, LoadingBlock, Spinner } from '../components/ui';
 import { useCurrentUser } from '../context/AuthContext';
 import { useProfileModal } from '../context/ProfileModalContext';
@@ -15,7 +13,7 @@ const GROUP_WINDOW_MS = 5 * 60 * 1000;
 
 export default function GeneralChatPage() {
   const me = useCurrentUser();
-  const { socket, connected, onlineUserIds, isOnline } = useRealtime();
+  const { socket, connected, onlineUserIds } = useRealtime();
   const { openProfile } = useProfileModal();
   const [messages, setMessages] = useState<GeneralMessage[]>([]);
   const [hasMore, setHasMore] = useState(false);
@@ -111,55 +109,28 @@ export default function GeneralChatPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
-        <div className="flex items-center gap-3">
-          <div className="hidden h-10 w-10 items-center justify-center rounded-xl bg-brand-600 text-white sm:flex">
-            <Globe className="h-5 w-5" />
-          </div>
-          <div>
-            <h1 className="text-lg font-bold text-slate-900">General Conference Chat</h1>
-            <p className="text-xs text-slate-500">One room for every attendee. Say hi, share news, ask questions.</p>
-          </div>
-        </div>
-        <div
-          className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold ${
-            connected ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
-          }`}
-        >
-          {connected ? (
-            <>
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-              </span>
-              <Users className="h-3.5 w-3.5" />
-              {onlineUserIds.size} online
-            </>
-          ) : (
-            'Reconnecting…'
-          )}
-        </div>
+      <header className="flex h-14 shrink-0 items-center justify-between border-b border-line px-5 sm:px-8">
+        <h1 className="text-sm font-semibold">General</h1>
+        {connected && <span className="text-xs text-muted">{onlineUserIds.size} online</span>}
       </header>
 
       <div className="relative min-h-0 flex-1">
-        <div ref={scroll.ref} onScroll={scroll.onScroll} className="scrollbar-thin h-full overflow-y-auto px-3 py-4 sm:px-6">
-          <div className="mx-auto max-w-4xl">
+        <div ref={scroll.ref} onScroll={scroll.onScroll} className="scrollbar-thin h-full overflow-y-auto px-5 py-6 sm:px-8">
+          <div className="mx-auto max-w-3xl">
             {error && (
-              <div className="mb-3">
+              <div className="mb-4">
                 <Alert onRetry={messages.length ? undefined : () => setAttempt((a) => a + 1)}>{error}</Alert>
               </div>
             )}
-            {loading && <LoadingBlock label="Loading chat history…" />}
+            {loading && <LoadingBlock />}
             {!loading && hasMore && (
-              <div className="mb-2 flex justify-center">
-                <button type="button" onClick={() => void loadOlder()} disabled={loadingOlder} className="btn btn-secondary btn-sm">
-                  {loadingOlder && <Spinner className="h-3.5 w-3.5" />} Load earlier messages
+              <div className="mb-4 flex justify-center">
+                <button type="button" onClick={() => void loadOlder()} disabled={loadingOlder} className="link inline-flex items-center gap-1.5">
+                  {loadingOlder && <Spinner className="h-3 w-3" />} Load earlier
                 </button>
               </div>
             )}
-            {!loading && !error && messages.length === 0 && (
-              <EmptyState icon={MessagesSquare} title="It's quiet in here" description="Be the first to say hello to everyone at the conference!" />
-            )}
+            {!loading && !error && messages.length === 0 && <EmptyState title="No messages yet" />}
             {messages.map((m, i) => {
               const prev = messages[i - 1];
               const newDay = !prev || isDifferentDay(prev.createdAt, m.createdAt);
@@ -167,46 +138,38 @@ export default function GeneralChatPage() {
                 !newDay &&
                 prev?.sender.id === m.sender.id &&
                 new Date(m.createdAt).getTime() - new Date(prev.createdAt).getTime() < GROUP_WINDOW_MS;
-              const mine = m.sender.id === me.id;
+              const primaryTag = m.sender.tags[0];
               return (
                 <Fragment key={m.id}>
                   {newDay && <DaySeparator iso={m.createdAt} />}
-                  <div className={`group flex gap-3 rounded-xl px-2 hover:bg-white ${grouped ? 'py-0.5' : 'mt-2 py-1.5'}`}>
-                    <div className="w-10 shrink-0">
-                      {grouped ? (
-                        <span className="hidden pt-0.5 text-[10px] text-slate-400 group-hover:block">{formatTime(m.createdAt)}</span>
-                      ) : (
-                        <button type="button" onClick={() => openProfile(m.sender.id)} aria-label={`View ${m.sender.name}'s profile`}>
-                          <Avatar user={m.sender} size="md" online={isOnline(m.sender.id)} />
-                        </button>
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      {!grouped && (
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <button
-                            type="button"
-                            onClick={() => openProfile(m.sender.id)}
-                            className={`text-sm font-semibold hover:underline ${mine ? 'text-brand-700' : 'text-slate-900'}`}
-                          >
+                  {grouped ? (
+                    <p
+                      title={formatTime(m.createdAt)}
+                      className="pl-11 text-sm leading-relaxed break-words whitespace-pre-wrap"
+                    >
+                      {m.content}
+                    </p>
+                  ) : (
+                    <div className="mt-5 flex gap-3">
+                      <button type="button" onClick={() => openProfile(m.sender.id)} className="shrink-0" aria-label={`View ${m.sender.name}`}>
+                        <Avatar user={m.sender} size="sm" />
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-baseline gap-x-2">
+                          <button type="button" onClick={() => openProfile(m.sender.id)} className="text-sm font-medium hover:underline">
                             {m.sender.name}
-                            {mine && <span className="ml-1 font-normal text-slate-400">(you)</span>}
                           </button>
-                          {m.sender.tags.slice(0, 2).map((tag) => (
-                            <TagPill
-                              key={tag}
-                              tag={tag}
-                              size="xs"
-                              title={`View ${m.sender.name}'s profile`}
-                              onClick={() => openProfile(m.sender.id)}
-                            />
-                          ))}
-                          <span className="text-[11px] text-slate-400">{formatTime(m.createdAt)}</span>
+                          {primaryTag && (
+                            <button type="button" onClick={() => openProfile(m.sender.id)} className="text-xs text-muted hover:text-ink">
+                              {primaryTag}
+                            </button>
+                          )}
+                          <span className="text-xs text-muted">{formatTime(m.createdAt)}</span>
                         </div>
-                      )}
-                      <p className="text-sm leading-relaxed break-words whitespace-pre-wrap text-slate-700">{m.content}</p>
+                        <p className="text-sm leading-relaxed break-words whitespace-pre-wrap">{m.content}</p>
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </Fragment>
               );
             })}
@@ -215,15 +178,15 @@ export default function GeneralChatPage() {
         {scroll.showJump && <JumpToLatest onClick={scroll.jumpToBottom} />}
       </div>
 
-      <div className="h-6 bg-slate-50 px-6 text-xs text-slate-500" aria-live="polite">
+      <div className="h-5 px-5 text-xs text-muted sm:px-8" aria-live="polite">
         {typingText && (
-          <span className="mx-auto flex max-w-4xl items-center gap-1.5 pt-1">
-            <TypingDots /> {typingText}…
+          <span className="mx-auto flex max-w-3xl items-center gap-1.5">
+            <TypingDots /> {typingText}
           </span>
         )}
       </div>
       <Composer
-        placeholder={connected ? 'Message everyone at the conference…' : 'Reconnecting…'}
+        placeholder={connected ? 'Message everyone' : 'Reconnecting…'}
         disabled={!connected}
         onSend={send}
         onTypingChange={(isTyping) => socket?.emit('general:typing', isTyping)}

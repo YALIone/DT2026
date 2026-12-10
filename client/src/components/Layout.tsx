@@ -1,4 +1,4 @@
-import { Globe, LogOut, MessageCircle, Radar, Users, WifiOff, type LucideIcon } from 'lucide-react';
+import { Globe, LogOut, MessageCircle, Newspaper, Users, type LucideIcon } from 'lucide-react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth, useCurrentUser } from '../context/AuthContext';
 import { useRealtime } from '../context/RealtimeContext';
@@ -7,44 +7,31 @@ import Avatar from './Avatar';
 interface NavItem {
   to: string;
   label: string;
-  shortLabel: string;
   icon: LucideIcon;
   /** Extra paths that should mark this item as active. */
   match?: string[];
 }
 
 const NAV: NavItem[] = [
-  { to: '/people', label: 'Attendees & Profile', shortLabel: 'People', icon: Users, match: ['/profile'] },
-  { to: '/messages', label: 'Private Messages', shortLabel: 'Messages', icon: MessageCircle },
-  { to: '/general', label: 'General Chat', shortLabel: 'General', icon: Globe },
-  { to: '/community', label: 'Community Posts', shortLabel: 'Community', icon: Radar },
+  { to: '/people', label: 'People', icon: Users, match: ['/profile'] },
+  { to: '/messages', label: 'Messages', icon: MessageCircle },
+  { to: '/general', label: 'General', icon: Globe },
+  { to: '/community', label: 'Community', icon: Newspaper },
 ];
 
-function Badge({ count }: { count: number }) {
+function UnreadBadge({ count }: { count: number }) {
   if (count <= 0) return null;
   return (
-    <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-bold text-white">
+    <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-ink px-1 text-[10px] font-medium text-white">
       {count > 99 ? '99+' : count}
     </span>
-  );
-}
-
-function Logo() {
-  return (
-    <div className="flex items-center gap-2.5">
-      <img src="/favicon.svg" alt="" className="h-8 w-8" />
-      <div className="leading-tight">
-        <div className="text-[15px] font-bold tracking-tight text-slate-900">ConfNet</div>
-        <div className="text-[11px] font-medium text-slate-500">Conference Community</div>
-      </div>
-    </div>
   );
 }
 
 export default function Layout() {
   const user = useCurrentUser();
   const { logout } = useAuth();
-  const { connected, unreadDmCount, onlineUserIds } = useRealtime();
+  const { connected, unreadDmCount } = useRealtime();
   const location = useLocation();
 
   const isActive = (item: NavItem) =>
@@ -53,64 +40,48 @@ export default function Layout() {
   return (
     <div className="flex h-dvh flex-col md:flex-row">
       {/* Desktop sidebar */}
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white md:flex">
-        <div className="px-5 pt-5 pb-6">
-          <Logo />
-        </div>
-        <nav className="flex-1 space-y-1 px-3">
+      <aside className="hidden w-56 shrink-0 flex-col border-r border-line bg-canvas md:flex">
+        <div className="px-5 pt-6 pb-8 text-sm font-semibold tracking-tight">ConfNet</div>
+        <nav className="flex-1 space-y-0.5 px-3">
           {NAV.map((item) => {
             const active = isActive(item);
             return (
               <NavLink
                 key={item.to}
                 to={item.to}
-                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
-                  active ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                className={`flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm transition ${
+                  active ? 'bg-neutral-200/60 font-medium text-ink' : 'text-muted hover:bg-neutral-100 hover:text-ink'
                 }`}
               >
-                <item.icon className={`h-5 w-5 ${active ? 'text-brand-600' : 'text-slate-400'}`} />
+                <item.icon className="h-4 w-4" strokeWidth={1.75} />
                 <span className="flex-1">{item.label}</span>
-                {item.to === '/messages' && <Badge count={unreadDmCount} />}
+                {item.to === '/messages' && <UnreadBadge count={unreadDmCount} />}
               </NavLink>
             );
           })}
         </nav>
-        <div className="mx-3 mb-3 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-500">
-          {connected ? (
-            <span className="flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-emerald-500" />
-              {onlineUserIds.size} {onlineUserIds.size === 1 ? 'attendee' : 'attendees'} online
-            </span>
-          ) : (
-            <span className="flex items-center gap-1.5 text-amber-600">
-              <WifiOff className="h-3.5 w-3.5" /> Reconnecting…
-            </span>
-          )}
-        </div>
-        <div className="flex items-center gap-3 border-t border-slate-200 p-3">
-          <NavLink to="/profile" className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1.5 hover:bg-slate-100">
+        {!connected && <p className="px-5 pb-2 text-xs text-muted">Reconnecting…</p>}
+        <div className="flex items-center gap-1 border-t border-line p-3">
+          <NavLink to="/profile" className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md p-1.5 hover:bg-neutral-100">
             <Avatar user={user} size="sm" />
-            <div className="min-w-0">
-              <div className="truncate text-sm font-semibold text-slate-900">{user.name}</div>
-              <div className="truncate text-xs text-slate-500">{user.affiliation}</div>
-            </div>
+            <span className="truncate text-sm">{user.name}</span>
           </NavLink>
-          <button type="button" onClick={() => void logout()} className="btn btn-ghost btn-sm p-2" title="Sign out">
-            <LogOut className="h-4 w-4" />
+          <button type="button" onClick={() => void logout()} className="btn btn-ghost p-1.5" title="Sign out" aria-label="Sign out">
+            <LogOut className="h-4 w-4" strokeWidth={1.75} />
           </button>
         </div>
       </aside>
 
       {/* Mobile header */}
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4 md:hidden">
-        <Logo />
+      <header className="flex h-12 shrink-0 items-center justify-between border-b border-line px-4 md:hidden">
+        <span className="text-sm font-semibold tracking-tight">ConfNet</span>
         <div className="flex items-center gap-1">
-          {!connected && <WifiOff className="mr-1 h-4 w-4 text-amber-500" aria-label="Reconnecting" />}
-          <NavLink to="/profile" className="rounded-full p-1" aria-label="My profile">
+          {!connected && <span className="mr-2 text-xs text-muted">Reconnecting…</span>}
+          <NavLink to="/profile" className="p-1" aria-label="My profile">
             <Avatar user={user} size="sm" />
           </NavLink>
-          <button type="button" onClick={() => void logout()} className="btn btn-ghost btn-sm p-2" aria-label="Sign out">
-            <LogOut className="h-4 w-4" />
+          <button type="button" onClick={() => void logout()} className="btn btn-ghost p-1.5" aria-label="Sign out">
+            <LogOut className="h-4 w-4" strokeWidth={1.75} />
           </button>
         </div>
       </header>
@@ -120,22 +91,20 @@ export default function Layout() {
       </main>
 
       {/* Mobile bottom navigation */}
-      <nav className="grid shrink-0 grid-cols-4 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
+      <nav className="grid shrink-0 grid-cols-4 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
         {NAV.map((item) => {
           const active = isActive(item);
           return (
             <NavLink
               key={item.to}
               to={item.to}
-              className={`relative flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${
-                active ? 'text-brand-600' : 'text-slate-500'
-              }`}
+              className={`relative flex flex-col items-center gap-0.5 py-2 text-[11px] ${active ? 'text-ink' : 'text-muted'}`}
             >
-              <item.icon className="h-5 w-5" />
-              {item.shortLabel}
+              <item.icon className="h-5 w-5" strokeWidth={active ? 2 : 1.75} />
+              {item.label}
               {item.to === '/messages' && unreadDmCount > 0 && (
-                <span className="absolute top-1 left-1/2 ml-1.5">
-                  <Badge count={unreadDmCount} />
+                <span className="absolute top-1 left-1/2 ml-1">
+                  <UnreadBadge count={unreadDmCount} />
                 </span>
               )}
             </NavLink>

@@ -21,8 +21,7 @@ import { setupSocket } from './socket';
 async function main() {
   const app = express();
   app.disable('x-powered-by');
-  // The Vite dev proxy (and typical reverse proxies) connect over loopback.
-  app.set('trust proxy', 'loopback');
+  app.set('trust proxy', config.trustProxy);
   app.use(cors({ origin: config.clientOrigins, credentials: true }));
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());

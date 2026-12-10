@@ -19,6 +19,13 @@ if (jwtSecret.length < 16 || jwtSecret === 'change-me-to-a-long-random-string') 
   );
 }
 
+function parseTrustProxy(value: string | undefined): boolean | number | string {
+  if (!value) return 'loopback';
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  return /^\d+$/.test(value) ? Number(value) : value;
+}
+
 export const config = {
   isProd,
   port: Number(process.env.PORT) || 4000,
@@ -31,4 +38,6 @@ export const config = {
     .map((origin) => origin.trim())
     .filter(Boolean),
   autoSeed: process.env.AUTO_SEED !== 'false',
+  // Which proxies to trust for client IPs (rate limiting). Use 1 behind a single hosting proxy (Render, Railway).
+  trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
 };

@@ -9,6 +9,7 @@ import type {
   SelfUser,
   TagCount,
 } from './types';
+import { API_URL, USE_BEARER_TOKEN, tokenStore } from './config';
 
 export type FieldErrors = Partial<Record<string, string[]>>;
 
@@ -32,10 +33,17 @@ export function onUnauthorized(handler: (() => void) | null): void {
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`/api${path}`, {
+    const headers: Record<string, string> = {};
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (USE_BEARER_TOKEN) {
+      headers['X-Auth-Mode'] = 'bearer';
+      const token = tokenStore.get();
+      if (token) headers.Authorization = `Bearer ${token}`;
+    }
+    response = await fetch(`${API_URL}/api${path}`, {
       method,
       credentials: 'include',
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      headers,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
@@ -54,7 +62,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
   if (!response.ok) {
     const payload = (data ?? {}) as { error?: string; fieldErrors?: FieldErrors };
-    if (response.status === 401 && !path.startsWith('/auth/')) unauthorizedHandler?.();
+    if (response.status === 401 && path !== '/auth/login' && path !== '/auth/register') {
+      tokenStore.clear();
+      if (!path.startsWith('/auth/')) unauthorizedHandler?.();
+    }
     throw new ApiError(response.status, payload.error ?? `Request failed (${response.status})`, payload.fieldErrors);
   }
   return data as T;
@@ -101,9 +112,23 @@ export interface CreatePostInput {
 export const api = {
   // Auth
   me: () => request<{ user: SelfUser }>('GET', '/auth/me'),
-  login: (email: string, password: string) => request<{ user: SelfUser }>('POST', '/auth/login', { email, password }),
-  register: (input: RegisterInput) => request<{ user: SelfUser }>('POST', '/auth/register', input),
-  logout: () => request<{ ok: true }>('POST', '/auth/logout'),
+  login: async (email: string, password: string) => {
+    const result = await request<{ user: SelfUser; token?: string }>('POST', '/auth/login', { email, password });
+    tokenStore.set(result.token);
+    return result;
+  },
+  register: async (input: RegisterInput) => {
+    const result = await request<{ user: SelfUser; token?: string }>('POST', '/auth/register', input);
+    tokenStore.set(result.token);
+    return result;
+  },
+  logout: async () => {
+    try {
+      return await request<{ ok: true }>('POST', '/auth/logout');
+    } finally {
+      tokenStore.clear();
+    }
+  },
 
   // Attendees
   listUsers: (params: { q?: string; tag?: string[] } = {}) =>

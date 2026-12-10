@@ -1,4 +1,4 @@
-import { Eye, EyeOff, LogIn, Sparkles } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import AuthShell from '../components/AuthShell';
@@ -54,14 +54,22 @@ export default function LoginPage() {
 
   return (
     <AuthShell
-      title="Welcome back"
-      subtitle={
-        <>
-          New to the conference?{' '}
-          <Link to="/register" className="font-semibold text-brand-600 hover:text-brand-700">
-            Create your attendee profile
-          </Link>
-        </>
+      title="Sign in"
+      footer={
+        <div className="space-y-2">
+          <p>
+            No account?{' '}
+            <Link to="/register" className="text-ink underline-offset-4 hover:underline">
+              Create one
+            </Link>
+          </p>
+          <p>
+            Demo: {DEMO.email} / {DEMO.password}{' '}
+            <button type="button" onClick={signInAsDemo} disabled={submitting} className="text-ink underline-offset-4 hover:underline">
+              Use it
+            </button>
+          </p>
+        </div>
       }
     >
       <form onSubmit={onSubmit} noValidate className="space-y-5">
@@ -77,7 +85,6 @@ export default function LoginPage() {
             className={`input ${errors.email ? 'input-error' : ''}`}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@university.edu"
           />
           <FieldError message={errors.email} />
         </div>
@@ -90,15 +97,14 @@ export default function LoginPage() {
               id="password"
               type={showPassword ? 'text' : 'password'}
               autoComplete="current-password"
-              className={`input pr-11 ${errors.password ? 'input-error' : ''}`}
+              className={`input pr-10 ${errors.password ? 'input-error' : ''}`}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
             />
             <button
               type="button"
               onClick={() => setShowPassword((s) => !s)}
-              className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-400 hover:text-slate-600"
+              className="absolute inset-y-0 right-0 flex items-center px-3 text-neutral-400 hover:text-ink"
               aria-label={showPassword ? 'Hide password' : 'Show password'}
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -106,27 +112,11 @@ export default function LoginPage() {
           </div>
           <FieldError message={errors.password} />
         </div>
-        <button type="submit" disabled={submitting} className="btn btn-primary w-full py-3">
-          {submitting ? <Spinner className="h-4 w-4 text-white" /> : <LogIn className="h-4 w-4" />}
+        <button type="submit" disabled={submitting} className="btn btn-primary w-full py-2">
+          {submitting && <Spinner />}
           Sign in
         </button>
       </form>
-
-      <div className="mt-8 rounded-2xl border border-dashed border-brand-200 bg-brand-50/60 p-4">
-        <div className="flex items-start gap-3">
-          <Sparkles className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" />
-          <div className="flex-1 text-sm">
-            <p className="font-semibold text-slate-900">Just exploring?</p>
-            <p className="mt-0.5 text-slate-600">
-              Sign in as the demo attendee: <code className="font-mono text-xs">{DEMO.email}</code> /{' '}
-              <code className="font-mono text-xs">{DEMO.password}</code>
-            </p>
-            <button type="button" onClick={signInAsDemo} disabled={submitting} className="btn btn-secondary btn-sm mt-3">
-              Use demo account
-            </button>
-          </div>
-        </div>
-      </div>
     </AuthShell>
   );
 }

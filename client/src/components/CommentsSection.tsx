@@ -1,4 +1,3 @@
-import { Send, Trash } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useCurrentUser } from '../context/AuthContext';
 import { useProfileModal } from '../context/ProfileModalContext';
@@ -6,7 +5,6 @@ import { useSocketEvent } from '../context/RealtimeContext';
 import { api, errorMessage } from '../lib/api';
 import { formatTimeAgo } from '../lib/format';
 import type { Comment, PublicUser } from '../lib/types';
-import Avatar from './Avatar';
 import { Alert, Spinner } from './ui';
 
 interface Props {
@@ -81,67 +79,56 @@ export default function CommentsSection({ postId, postAuthorId, onCountChange }:
   };
 
   return (
-    <div className="border-t border-slate-100 bg-slate-50/70 px-5 py-4">
+    <div className="mt-5 border-l border-line pl-4">
       {error && <Alert onRetry={() => setAttempt((a) => a + 1)}>{error}</Alert>}
       {!error && comments === null && (
-        <div className="flex justify-center py-4">
+        <div className="py-2 text-muted">
           <Spinner />
         </div>
       )}
-      {comments?.length === 0 && <p className="py-2 text-sm text-slate-500">No comments yet. Start the conversation!</p>}
-      <ul className="space-y-3">
+      <ul className="space-y-4">
         {comments?.map((c) => (
-          <li key={c.id} className="group flex gap-3">
-            <button type="button" onClick={() => openProfile(c.author.id)} className="shrink-0" aria-label={`View ${c.author.name}`}>
-              <Avatar user={c.author} size="sm" />
-            </button>
-            <div className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2">
-              <div className="flex items-center gap-2">
-                <button type="button" onClick={() => openProfile(c.author.id)} className="text-sm font-semibold text-slate-900 hover:underline">
-                  {c.author.name}
+          <li key={c.id} className="group">
+            <div className="flex items-baseline gap-2 text-xs text-muted">
+              <button type="button" onClick={() => openProfile(c.author.id)} className="text-sm font-medium text-ink hover:underline">
+                {c.author.name}
+              </button>
+              {c.author.id === postAuthorId && <span>author</span>}
+              <span>{formatTimeAgo(c.createdAt)}</span>
+              {c.author.id === me.id && (
+                <button
+                  type="button"
+                  onClick={() => void remove(c)}
+                  className="opacity-0 transition group-hover:opacity-100 hover:text-red-600 focus:opacity-100"
+                >
+                  Delete
                 </button>
-                {c.author.id === postAuthorId && (
-                  <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 uppercase">Author</span>
-                )}
-                <span className="text-[11px] text-slate-400">{formatTimeAgo(c.createdAt)}</span>
-                {c.author.id === me.id && (
-                  <button
-                    type="button"
-                    onClick={() => void remove(c)}
-                    className="ml-auto rounded p-1 text-slate-400 opacity-0 transition group-hover:opacity-100 hover:bg-red-50 hover:text-red-600 focus:opacity-100"
-                    aria-label="Delete comment"
-                  >
-                    <Trash className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
-              <p className="mt-0.5 text-sm break-words whitespace-pre-wrap text-slate-700">{c.content}</p>
+              )}
             </div>
+            <p className="mt-0.5 text-sm leading-relaxed break-words whitespace-pre-wrap text-neutral-700">{c.content}</p>
           </li>
         ))}
       </ul>
 
-      <form onSubmit={submit} className="mt-4 flex items-start gap-3">
-        <Avatar user={me} size="sm" />
-        <div className="flex-1">
-          <div className="flex gap-2">
-            <input
-              value={draft}
-              onChange={(e) => {
-                setDraft(e.target.value);
-                setSendError(null);
-              }}
-              maxLength={2000}
-              className="input py-2"
-              placeholder="Write a comment, ask a question or coordinate details…"
-              aria-label="Write a comment"
-            />
-            <button type="submit" disabled={!draft.trim() || sending} className="btn btn-primary px-3" aria-label="Post comment">
-              {sending ? <Spinner className="h-4 w-4 text-white" /> : <Send className="h-4 w-4" />}
-            </button>
-          </div>
-          {sendError && <p className="mt-1.5 text-xs font-medium text-red-600">{sendError}</p>}
+      <form onSubmit={submit} className={comments?.length ? 'mt-4' : ''}>
+        <div className="flex items-center gap-2">
+          <input
+            value={draft}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              setSendError(null);
+            }}
+            maxLength={2000}
+            className="input"
+            placeholder="Add a comment"
+            aria-label="Add a comment"
+          />
+          <button type="submit" disabled={!draft.trim() || sending} className="btn btn-secondary">
+            {sending && <Spinner />}
+            Post
+          </button>
         </div>
+        {sendError && <p className="mt-1.5 text-xs text-red-600">{sendError}</p>}
       </form>
     </div>
   );

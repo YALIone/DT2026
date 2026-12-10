@@ -1,16 +1,15 @@
-import { Building, MessageCircle, Search, SearchX, Users, X } from 'lucide-react';
+import { MessageCircle, Search } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import Avatar from '../components/Avatar';
 import PeopleTabs from '../components/PeopleTabs';
-import TagPill from '../components/TagPill';
-import { Alert, EmptyState, LoadingBlock, PageHeader } from '../components/ui';
+import TagPill, { TagList } from '../components/TagPill';
+import { Alert, EmptyState, LoadingBlock, Page, PageHeader } from '../components/ui';
 import { useCurrentUser } from '../context/AuthContext';
 import { useProfileModal } from '../context/ProfileModalContext';
 import { useRealtime, useSocketEvent } from '../context/RealtimeContext';
 import { api, errorMessage } from '../lib/api';
 import { useDebouncedValue } from '../lib/hooks';
-import { sharedTags } from '../lib/tags';
 import type { PublicUser, TagCount } from '../lib/types';
 
 export default function PeoplePage() {
@@ -30,7 +29,7 @@ export default function PeoplePage() {
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
 
-  // Keep the search box in the URL so filtered views can be shared and survive reloads.
+  // Keep the search in the URL so filtered views survive reloads.
   useEffect(() => {
     setParams(
       (prev) => {
@@ -81,145 +80,90 @@ export default function PeoplePage() {
     [setParams],
   );
 
-  const toggleTag = (tag: string) => {
-    const has = selectedTags.some((t) => t.toLowerCase() === tag.toLowerCase());
-    setTagFilter(has ? selectedTags.filter((t) => t.toLowerCase() !== tag.toLowerCase()) : [...selectedTags, tag]);
-  };
+  const isSelected = (tag: string) => selectedTags.some((t) => t.toLowerCase() === tag.toLowerCase());
+  const toggleTag = (tag: string) =>
+    setTagFilter(isSelected(tag) ? selectedTags.filter((t) => t.toLowerCase() !== tag.toLowerCase()) : [...selectedTags, tag]);
 
   const visible = (users ?? []).filter((u) => !onlineOnly || onlineUserIds.has(u.id));
   const filtersActive = selectedTags.length > 0 || debouncedQuery.length > 0 || onlineOnly;
+  const toggleClass = (on: boolean) => `text-sm transition ${on ? 'font-medium text-ink' : 'text-muted hover:text-ink'}`;
 
   return (
-    <div className="scrollbar-thin h-full overflow-y-auto">
-      <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
-        <PageHeader
-          icon={Users}
-          title="Attendees"
-          subtitle="Discover people by name, affiliation or shared interests"
-          actions={<PeopleTabs />}
-        />
+    <Page>
+      <PageHeader title="People" actions={<PeopleTabs />} />
 
-        <div className="card space-y-4 p-4">
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                className="input pl-10"
-                placeholder="Search by name, affiliation, bio or tag…"
-                aria-label="Search attendees"
-              />
-            </div>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setTagFilter(me.tags)}
-                className="btn btn-secondary whitespace-nowrap"
-                title="Show attendees who share at least one of your tags"
-              >
-                Shares my tags
-              </button>
-              <button
-                type="button"
-                onClick={() => setOnlineOnly((v) => !v)}
-                className={`btn whitespace-nowrap ${onlineOnly ? 'btn-primary' : 'btn-secondary'}`}
-              >
-                <span className={`h-2 w-2 rounded-full ${onlineOnly ? 'bg-white' : 'bg-emerald-500'}`} />
-                Online
-              </button>
-            </div>
-          </div>
-
-          {tags.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 text-xs font-medium text-slate-500">Filter by tag:</span>
-              {tags.slice(0, 18).map(({ tag, count }) => (
-                <TagPill
-                  key={tag}
-                  tag={`${tag} · ${count}`}
-                  active={selectedTags.some((t) => t.toLowerCase() === tag.toLowerCase())}
-                  onClick={() => toggleTag(tag)}
-                />
-              ))}
-            </div>
-          )}
-
-          {filtersActive && (
-            <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 text-sm text-slate-600">
-              <span>
-                {visible.length} {visible.length === 1 ? 'attendee' : 'attendees'} found
-                {selectedTags.length > 0 && <> with any of: {selectedTags.join(', ')}</>}
-              </span>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => {
-                  setQuery('');
-                  setOnlineOnly(false);
-                  setTagFilter([]);
-                }}
-              >
-                <X className="h-3.5 w-3.5" /> Clear filters
-              </button>
-            </div>
-          )}
+      <div className="mt-8 space-y-4">
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-neutral-400" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="input pl-9"
+            placeholder="Search name, affiliation or tag"
+            aria-label="Search attendees"
+          />
         </div>
 
-        {error && <Alert onRetry={() => setReload((r) => r + 1)}>{error}</Alert>}
-        {!error && users === null && <LoadingBlock label="Loading attendees…" />}
-        {users !== null && visible.length === 0 && (
-          <div className="card">
-            <EmptyState
-              icon={SearchX}
-              title="No attendees match"
-              description="Try a different search term or remove some tag filters."
-            />
+        {tags.length > 0 && (
+          <div className="flex flex-wrap gap-1">
+            {tags.slice(0, 12).map(({ tag }) => (
+              <TagPill key={tag} tag={tag} active={isSelected(tag)} onClick={() => toggleTag(tag)} />
+            ))}
           </div>
         )}
 
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {visible.map((user) => {
-            const shared = sharedTags(user.tags, me.tags);
-            return (
-              <article key={user.id} className="card flex flex-col p-5 transition hover:border-brand-200 hover:shadow-md">
-                <button type="button" onClick={() => openProfile(user.id)} className="flex items-start gap-3 text-left">
-                  <Avatar user={user} size="lg" online={isOnline(user.id)} />
-                  <div className="min-w-0">
-                    <h3 className="truncate font-semibold text-slate-900 hover:text-brand-700">{user.name}</h3>
-                    <p className="mt-0.5 flex items-start gap-1 text-sm text-slate-500">
-                      <Building className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                      <span className="line-clamp-2">{user.affiliation}</span>
-                    </p>
-                  </div>
-                </button>
-                <p className="mt-3 line-clamp-3 flex-1 text-sm text-slate-600">{user.bio}</p>
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {user.tags.map((tag) => (
-                    <TagPill
-                      key={tag}
-                      tag={tag}
-                      size="xs"
-                      active={shared.includes(tag)}
-                      title={shared.includes(tag) ? 'You share this tag' : 'Filter by this tag'}
-                      onClick={() => toggleTag(tag)}
-                    />
-                  ))}
-                </div>
-                <div className="mt-4 flex gap-2 border-t border-slate-100 pt-4">
-                  <button type="button" onClick={() => openProfile(user.id)} className="btn btn-secondary btn-sm flex-1">
-                    View profile
-                  </button>
-                  <Link to={`/messages/${user.id}`} className="btn btn-primary btn-sm flex-1">
-                    <MessageCircle className="h-3.5 w-3.5" />
-                    Message
-                  </Link>
-                </div>
-              </article>
-            );
-          })}
+        <div className="flex items-center gap-4">
+          <button type="button" onClick={() => setTagFilter(me.tags)} className={toggleClass(false)}>
+            Shares my tags
+          </button>
+          <button type="button" onClick={() => setOnlineOnly((v) => !v)} className={toggleClass(onlineOnly)} aria-pressed={onlineOnly}>
+            Online only
+          </button>
+          {filtersActive && (
+            <button
+              type="button"
+              className="link ml-auto"
+              onClick={() => {
+                setQuery('');
+                setOnlineOnly(false);
+                setTagFilter([]);
+              }}
+            >
+              Clear
+            </button>
+          )}
         </div>
       </div>
-    </div>
+
+      <div className="mt-6 border-t border-line">
+        {error && (
+          <div className="py-6">
+            <Alert onRetry={() => setReload((r) => r + 1)}>{error}</Alert>
+          </div>
+        )}
+        {!error && users === null && <LoadingBlock />}
+        {users !== null && visible.length === 0 && <EmptyState title="No one matches" description="Try another search or fewer tags." />}
+
+        <ul className="divide-y divide-line">
+          {visible.map((user) => (
+            <li key={user.id} className="flex items-center gap-4 py-3.5">
+              <button type="button" onClick={() => openProfile(user.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                <Avatar user={user} size="md" online={isOnline(user.id)} />
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-medium">{user.name}</span>
+                  <span className="block truncate text-sm text-muted">{user.affiliation}</span>
+                </span>
+              </button>
+              <div className="hidden max-w-[45%] sm:block">
+                <TagList tags={user.tags} onTagClick={toggleTag} />
+              </div>
+              <Link to={`/messages/${user.id}`} className="btn btn-ghost p-2" title={`Message ${user.name}`} aria-label={`Message ${user.name}`}>
+                <MessageCircle className="h-4 w-4" strokeWidth={1.75} />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Page>
   );
 }

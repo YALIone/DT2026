@@ -1,9 +1,9 @@
-import { ArrowLeft, Check, CheckCheck, Inbox, MessageCircle, MessageSquarePlus, Search, X } from 'lucide-react';
+import { ArrowLeft, Search, SquarePen, X } from 'lucide-react';
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Avatar from '../components/Avatar';
 import { Composer, DaySeparator, JumpToLatest, TypingDots, useChatScroll } from '../components/chat';
-import TagPill from '../components/TagPill';
+import { TagList } from '../components/TagPill';
 import { Alert, EmptyState, LoadingBlock, Spinner } from '../components/ui';
 import { useCurrentUser } from '../context/AuthContext';
 import { useProfileModal } from '../context/ProfileModalContext';
@@ -12,6 +12,8 @@ import { api, errorMessage } from '../lib/api';
 import { formatRelative, formatTime, isDifferentDay } from '../lib/format';
 import { useDebouncedValue, useLatest, useTicker } from '../lib/hooks';
 import type { Conversation, DirectMessage, PublicUser, SocketAck } from '../lib/types';
+
+const GROUP_WINDOW_MS = 5 * 60 * 1000;
 
 export default function MessagesPage() {
   const { userId: activeId } = useParams();
@@ -66,23 +68,17 @@ export default function MessagesPage() {
 
   return (
     <div className="flex h-full">
-      <aside
-        className={`w-full shrink-0 flex-col border-r border-slate-200 bg-white md:flex md:w-80 lg:w-96 ${
-          activeId ? 'hidden' : 'flex'
-        }`}
-      >
-        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-4">
-          <div>
-            <h1 className="text-lg font-bold text-slate-900">Messages</h1>
-            <p className="text-xs text-slate-500">Private 1-on-1 conversations</p>
-          </div>
+      <aside className={`w-full shrink-0 flex-col border-r border-line md:flex md:w-72 lg:w-80 ${activeId ? 'hidden' : 'flex'}`}>
+        <div className="flex h-14 items-center justify-between px-5">
+          <h1 className="text-sm font-semibold">Messages</h1>
           <button
             type="button"
             onClick={() => setComposing((v) => !v)}
-            className={`btn btn-sm ${composing ? 'btn-secondary' : 'btn-primary'}`}
+            className="btn btn-ghost -mr-2 p-1.5"
+            title={composing ? 'Cancel' : 'New message'}
+            aria-label={composing ? 'Cancel' : 'New message'}
           >
-            {composing ? <X className="h-4 w-4" /> : <MessageSquarePlus className="h-4 w-4" />}
-            {composing ? 'Cancel' : 'New'}
+            {composing ? <X className="h-4 w-4" /> : <SquarePen className="h-4 w-4" strokeWidth={1.75} />}
           </button>
         </div>
 
@@ -91,24 +87,22 @@ export default function MessagesPage() {
         ) : (
           <div className="scrollbar-thin flex-1 overflow-y-auto">
             {error && (
-              <div className="p-4">
+              <div className="px-5 py-4">
                 <Alert onRetry={loadConversations}>{error}</Alert>
               </div>
             )}
-            {!error && conversations === null && <LoadingBlock label="Loading conversations…" />}
+            {!error && conversations === null && <LoadingBlock />}
             {conversations?.length === 0 && (
               <EmptyState
-                icon={Inbox}
-                title="No conversations yet"
-                description="Start one from an attendee's profile or with the New button."
+                title="No conversations"
                 action={
-                  <button type="button" className="btn btn-primary btn-sm" onClick={() => setComposing(true)}>
-                    <MessageSquarePlus className="h-4 w-4" /> New message
+                  <button type="button" className="link" onClick={() => setComposing(true)}>
+                    Start one
                   </button>
                 }
               />
             )}
-            <ul>
+            <ul className="px-2">
               {conversations?.map((c) => (
                 <ConversationRow key={c.user.id} conversation={c} active={c.user.id === activeId} meId={me.id} />
               ))}
@@ -117,17 +111,11 @@ export default function MessagesPage() {
         )}
       </aside>
 
-      <section className={`min-w-0 flex-1 flex-col bg-slate-50 ${activeId ? 'flex' : 'hidden md:flex'}`}>
+      <section className={`min-w-0 flex-1 flex-col ${activeId ? 'flex' : 'hidden md:flex'}`}>
         {activeId ? (
           <Thread key={activeId} partnerId={activeId} onRead={markLocalRead} />
         ) : (
-          <div className="flex flex-1 items-center justify-center">
-            <EmptyState
-              icon={MessageCircle}
-              title="Select a conversation"
-              description="Pick a conversation on the left, or start a new one with any attendee."
-            />
-          </div>
+          <div className="flex flex-1 items-center justify-center text-sm text-muted">Select a conversation</div>
         )}
       </section>
     </div>
@@ -136,32 +124,26 @@ export default function MessagesPage() {
 
 function ConversationRow({ conversation: c, active, meId }: { conversation: Conversation; active: boolean; meId: string }) {
   const { isOnline } = useRealtime();
-  const mine = c.lastMessage.senderId === meId;
+  const unread = c.unreadCount > 0;
   return (
     <li>
       <Link
         to={`/messages/${c.user.id}`}
-        className={`flex items-center gap-3 border-l-4 px-4 py-3 transition ${
-          active ? 'border-brand-600 bg-brand-50/70' : 'border-transparent hover:bg-slate-50'
-        }`}
+        className={`flex items-center gap-3 rounded-md px-3 py-2.5 transition ${active ? 'bg-neutral-100' : 'hover:bg-canvas'}`}
       >
         <Avatar user={c.user} size="md" online={isOnline(c.user.id)} />
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between gap-2">
-            <span className={`truncate text-sm ${c.unreadCount ? 'font-bold text-slate-900' : 'font-semibold text-slate-800'}`}>
-              {c.user.name}
-            </span>
-            <span className={`shrink-0 text-[11px] ${c.unreadCount ? 'font-semibold text-brand-600' : 'text-slate-400'}`}>
-              {formatRelative(c.lastMessage.createdAt)}
-            </span>
+            <span className={`truncate text-sm ${unread ? 'font-semibold' : ''}`}>{c.user.name}</span>
+            <span className="shrink-0 text-xs text-muted">{formatRelative(c.lastMessage.createdAt)}</span>
           </div>
-          <div className="mt-0.5 flex items-center gap-2">
-            <p className={`flex-1 truncate text-xs ${c.unreadCount ? 'font-medium text-slate-800' : 'text-slate-500'}`}>
-              {mine && <span className="text-slate-400">You: </span>}
+          <div className="flex items-center gap-2">
+            <p className={`flex-1 truncate text-sm ${unread ? 'text-ink' : 'text-muted'}`}>
+              {c.lastMessage.senderId === meId && 'You: '}
               {c.lastMessage.content}
             </p>
-            {c.unreadCount > 0 && (
-              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-600 px-1.5 text-[11px] font-bold text-white">
+            {unread && (
+              <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-ink px-1 text-[10px] font-medium text-white">
                 {c.unreadCount}
               </span>
             )}
@@ -194,27 +176,27 @@ function NewConversation({ onPicked }: { onPicked: () => void }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="border-b border-slate-100 p-3">
+      <div className="px-4 pb-2">
         <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-neutral-400" />
           <input
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="input pl-10"
-            placeholder="Search attendees by name or tag…"
+            className="input pl-9"
+            placeholder="Name or tag"
             aria-label="Search attendees"
           />
         </div>
       </div>
-      <div className="scrollbar-thin flex-1 overflow-y-auto">
+      <div className="scrollbar-thin flex-1 overflow-y-auto px-2">
         {error && (
-          <div className="p-4">
+          <div className="px-3 py-4">
             <Alert>{error}</Alert>
           </div>
         )}
         {!error && users === null && <LoadingBlock />}
-        {users?.length === 0 && <EmptyState icon={Search} title="No attendees found" description="Try another name or tag." />}
+        {users?.length === 0 && <EmptyState title="No one found" />}
         <ul>
           {users?.map((u) => (
             <li key={u.id}>
@@ -224,16 +206,13 @@ function NewConversation({ onPicked }: { onPicked: () => void }) {
                   onPicked();
                   navigate(`/messages/${u.id}`);
                 }}
-                className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-slate-50"
+                className="flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left hover:bg-canvas"
               >
                 <Avatar user={u} size="md" online={isOnline(u.id)} />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-semibold text-slate-900">{u.name}</div>
-                  <div className="truncate text-xs text-slate-500">{u.affiliation}</div>
-                  <div className="mt-1.5 flex flex-wrap gap-1">
-                    {u.tags.slice(0, 3).map((t) => (
-                      <TagPill key={t} tag={t} size="xs" />
-                    ))}
+                  <div className="truncate text-sm">{u.name}</div>
+                  <div className="mt-1">
+                    <TagList tags={u.tags} max={2} />
                   </div>
                 </div>
               </button>
@@ -353,11 +332,11 @@ function Thread({ partnerId, onRead }: { partnerId: string; onRead: (partnerId: 
 
   const lastMine = [...messages].reverse().find((m) => m.senderId === me.id);
 
-  if (loading) return <LoadingBlock label="Loading conversation…" />;
+  if (loading) return <LoadingBlock />;
   if (!partner) {
     return (
-      <div className="p-6">
-        <Link to="/messages" className="btn btn-ghost btn-sm mb-4">
+      <div className="space-y-4 p-6">
+        <Link to="/messages" className="link inline-flex items-center gap-1 md:hidden">
           <ArrowLeft className="h-4 w-4" /> Back
         </Link>
         <Alert onRetry={() => setAttempt((a) => a + 1)}>{error ?? 'Could not load this conversation.'}</Alert>
@@ -367,92 +346,83 @@ function Thread({ partnerId, onRead }: { partnerId: string; onRead: (partnerId: 
 
   return (
     <>
-      <header className="flex items-center gap-3 border-b border-slate-200 bg-white px-3 py-3 sm:px-5">
-        <Link to="/messages" className="btn btn-ghost btn-sm p-2 md:hidden" aria-label="Back to conversations">
-          <ArrowLeft className="h-5 w-5" />
+      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line px-3 sm:px-6">
+        <Link to="/messages" className="btn btn-ghost p-1.5 md:hidden" aria-label="Back to conversations">
+          <ArrowLeft className="h-4 w-4" />
         </Link>
-        <button type="button" onClick={() => openProfile(partner.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-          <Avatar user={partner} size="md" online={isOnline(partner.id)} />
-          <div className="min-w-0">
-            <div className="truncate font-semibold text-slate-900 hover:text-brand-700">{partner.name}</div>
-            <div className="truncate text-xs text-slate-500">
-              {partnerTyping ? (
-                <span className="inline-flex items-center gap-1.5 font-medium text-brand-600">
-                  typing <TypingDots />
-                </span>
-              ) : isOnline(partner.id) ? (
-                <span className="text-emerald-600">Online</span>
-              ) : (
-                partner.affiliation
-              )}
-            </div>
-          </div>
+        <button type="button" onClick={() => openProfile(partner.id)} className="flex min-w-0 items-baseline gap-2 text-left">
+          <span className="truncate text-sm font-semibold hover:underline">{partner.name}</span>
+          {partnerTyping && (
+            <span className="inline-flex items-center gap-1 text-xs text-muted">
+              typing <TypingDots />
+            </span>
+          )}
         </button>
-        <div className="hidden flex-wrap justify-end gap-1 lg:flex">
-          {partner.tags.slice(0, 3).map((t) => (
-            <TagPill key={t} tag={t} size="xs" />
-          ))}
-        </div>
       </header>
 
       <div className="relative min-h-0 flex-1">
-        <div ref={scroll.ref} onScroll={scroll.onScroll} className="scrollbar-thin h-full overflow-y-auto px-3 py-4 sm:px-6">
-          {error && (
-            <div className="mb-3">
-              <Alert>{error}</Alert>
-            </div>
-          )}
-          {hasMore && (
-            <div className="mb-2 flex justify-center">
-              <button type="button" onClick={() => void loadOlder()} disabled={loadingOlder} className="btn btn-secondary btn-sm">
-                {loadingOlder && <Spinner className="h-3.5 w-3.5" />} Load earlier messages
-              </button>
-            </div>
-          )}
-          {messages.length === 0 && (
-            <EmptyState
-              icon={MessageCircle}
-              title={`Say hello to ${partner.name.split(' ')[0]}`}
-              description="This is the beginning of your private conversation."
-            />
-          )}
-          {messages.map((m, i) => {
-            const mine = m.senderId === me.id;
-            const prev = messages[i - 1];
-            const newDay = !prev || isDifferentDay(prev.createdAt, m.createdAt);
-            const grouped = !newDay && prev?.senderId === m.senderId;
-            return (
-              <Fragment key={m.id}>
-                {newDay && <DaySeparator iso={m.createdAt} />}
-                <div className={`flex ${mine ? 'justify-end' : 'justify-start'} ${grouped ? 'mt-1' : 'mt-3'}`}>
-                  <div className={`max-w-[85%] sm:max-w-[70%] ${mine ? 'items-end' : 'items-start'} flex flex-col`}>
+        <div ref={scroll.ref} onScroll={scroll.onScroll} className="scrollbar-thin h-full overflow-y-auto px-4 py-6 sm:px-8">
+          <div className="mx-auto max-w-2xl">
+            {error && (
+              <div className="mb-4">
+                <Alert>{error}</Alert>
+              </div>
+            )}
+            {hasMore && (
+              <div className="mb-4 flex justify-center">
+                <button type="button" onClick={() => void loadOlder()} disabled={loadingOlder} className="link inline-flex items-center gap-1.5">
+                  {loadingOlder && <Spinner className="h-3 w-3" />} Load earlier
+                </button>
+              </div>
+            )}
+            {messages.length === 0 && (
+              <div className="py-16 text-center">
+                <Avatar user={partner} size="lg" className="mb-3" online={isOnline(partner.id)} />
+                <p className="text-sm text-muted">Say hello to {partner.name.split(' ')[0]}.</p>
+              </div>
+            )}
+            {messages.map((m, i) => {
+              const mine = m.senderId === me.id;
+              const prev = messages[i - 1];
+              const next = messages[i + 1];
+              const newDay = !prev || isDifferentDay(prev.createdAt, m.createdAt);
+              const continues = (a: DirectMessage | undefined, b: DirectMessage | undefined) =>
+                !!a &&
+                !!b &&
+                a.senderId === b.senderId &&
+                !isDifferentDay(a.createdAt, b.createdAt) &&
+                new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() < GROUP_WINDOW_MS;
+              const grouped = !newDay && continues(prev, m);
+              const lastInGroup = !continues(m, next);
+              return (
+                <Fragment key={m.id}>
+                  {newDay && <DaySeparator iso={m.createdAt} />}
+                  <div className={`flex flex-col ${mine ? 'items-end' : 'items-start'} ${grouped ? 'mt-0.5' : 'mt-4'}`}>
                     <div
-                      className={`rounded-2xl px-3.5 py-2 text-sm leading-relaxed break-words whitespace-pre-wrap shadow-sm ${
-                        mine ? 'rounded-br-md bg-brand-600 text-white' : 'rounded-bl-md border border-slate-200 bg-white text-slate-800'
+                      title={formatTime(m.createdAt)}
+                      className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-sm leading-relaxed break-words whitespace-pre-wrap sm:max-w-[70%] ${
+                        mine ? 'bg-ink text-white' : 'bg-neutral-100 text-ink'
                       }`}
                     >
                       {m.content}
                     </div>
-                    <div className="mt-1 flex items-center gap-1 px-1 text-[11px] text-slate-400">
-                      {formatTime(m.createdAt)}
-                      {mine && m.id === lastMine?.id && (
-                        <span className="inline-flex items-center gap-0.5">
-                          · {m.isRead ? <CheckCheck className="h-3.5 w-3.5 text-brand-500" /> : <Check className="h-3.5 w-3.5" />}
-                          {m.isRead ? 'Seen' : 'Sent'}
-                        </span>
-                      )}
-                    </div>
+                    {lastInGroup && (
+                      <span className="mt-1 px-1 text-[11px] text-muted">
+                        {formatTime(m.createdAt)}
+                        {mine && m.id === lastMine?.id && (m.isRead ? ' · Seen' : ' · Sent')}
+                      </span>
+                    )}
                   </div>
-                </div>
-              </Fragment>
-            );
-          })}
+                </Fragment>
+              );
+            })}
+          </div>
         </div>
         {scroll.showJump && <JumpToLatest onClick={scroll.jumpToBottom} />}
       </div>
 
       <Composer
-        placeholder={connected ? `Message ${partner.name}…` : 'Reconnecting…'}
+        placeholder={connected ? `Message ${partner.name.split(' ')[0]}` : 'Reconnecting…'}
         disabled={!connected}
         onSend={send}
         onTypingChange={(isTyping) => socket?.emit('dm:typing', { to: partnerId, isTyping })}

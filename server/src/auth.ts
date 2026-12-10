@@ -42,6 +42,15 @@ export function clearAuthCookie(res: Response): void {
   res.clearCookie(config.cookieName, { httpOnly: true, sameSite: 'lax', secure: config.cookieSecure, path: '/' });
 }
 
+/**
+ * A frontend on another site (e.g. Vercel + a separately hosted API) can't rely on cookies:
+ * browsers withhold SameSite=Lax cookies cross-site and Safari blocks third-party cookies.
+ * Such clients send `X-Auth-Mode: bearer` and receive the token in the response body instead.
+ */
+export function wantsBearerToken(req: Request): boolean {
+  return req.get('x-auth-mode') === 'bearer';
+}
+
 /** Reads the session token from the HTTP-only cookie, falling back to an `Authorization: Bearer` header. */
 export function extractToken(req: Request): string | null {
   const fromCookie = (req.cookies as Record<string, string> | undefined)?.[config.cookieName];
