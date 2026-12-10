@@ -3,14 +3,14 @@ import { config } from './config';
 import http from 'node:http';
 import { Server } from 'socket.io';
 import { createApp } from './app';
-import { ensureReady } from './bootstrap';
+import { ensureDbReady } from './bootstrap';
 import { prisma } from './prisma';
 import { setIO } from './realtime';
 import { setupSocket } from './socket';
 
 async function main() {
   try {
-    await ensureReady();
+    await ensureDbReady();
   } catch (err) {
     console.error('[startup] Could not prepare the database. Check DATABASE_URL.');
     throw err;

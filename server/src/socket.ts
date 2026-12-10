@@ -1,7 +1,7 @@
 import { parse as parseCookie } from 'cookie';
 import type { Server, Socket } from 'socket.io';
 import { ZodError } from 'zod';
-import { verifyToken } from './auth';
+import { resolveUser, verifyToken } from './auth';
 import { config } from './config';
 import { describeZodError, HttpError } from './errors';
 import { prisma } from './prisma';
@@ -38,15 +38,13 @@ function createLimiter(limit: number, windowMs: number) {
 }
 
 export function setupSocket(io: Server): void {
-  // Every socket must carry a valid session: the HTTP-only cookie, or a token in the handshake auth.
+  // Every socket must carry a valid session: a token in the handshake auth, or the HTTP-only cookie.
   io.use(async (socket, next) => {
     try {
       const cookies = parseCookie(socket.handshake.headers.cookie ?? '');
       const authToken = (socket.handshake.auth as { token?: unknown } | undefined)?.token;
-      const token = cookies[config.cookieName] ?? (typeof authToken === 'string' ? authToken : undefined);
-      const userId = verifyToken(token);
-      if (!userId) return next(new Error('unauthorized'));
-      const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, name: true } });
+      const claims = verifyToken(typeof authToken === 'string' ? authToken : undefined) ?? verifyToken(cookies[config.cookieName]);
+      const user = claims ? await resolveUser(claims) : null;
       if (!user) return next(new Error('unauthorized'));
       socket.data.userId = user.id;
       socket.data.name = user.name;

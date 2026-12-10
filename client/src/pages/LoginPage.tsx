@@ -4,12 +4,12 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import AuthShell from '../components/AuthShell';
 import { Alert, FieldError, Spinner } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
-import { errorMessage } from '../lib/api';
+import { ApiError, errorDetail, errorMessage } from '../lib/api';
 
 const DEMO = { email: 'demo@conf.app', password: 'password123' };
 
 export default function LoginPage() {
-  const { login } = useAuth();
+  const { login, notice, retry } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState('');
@@ -35,7 +35,8 @@ export default function LoginPage() {
       await login(creds.email.trim(), creds.password);
       navigate(from, { replace: true });
     } catch (err) {
-      setFormError(errorMessage(err));
+      // Wrong credentials read best as-is; anything unexpected shows its HTTP status too.
+      setFormError(err instanceof ApiError && err.status === 401 ? errorMessage(err) : errorDetail(err));
     } finally {
       setSubmitting(false);
     }
@@ -73,7 +74,11 @@ export default function LoginPage() {
       }
     >
       <form onSubmit={onSubmit} noValidate className="space-y-5">
-        {formError && <Alert>{formError}</Alert>}
+        {formError ? (
+          <Alert>{formError}</Alert>
+        ) : (
+          notice && <Alert onRetry={notice.startsWith("Couldn't") ? retry : undefined}>{notice}</Alert>
+        )}
         <div>
           <label htmlFor="email" className="label">
             Email

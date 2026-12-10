@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { currentUserId } from '../auth';
 import { prisma } from '../prisma';
 import { emitToAll, emitToUser, EVERYONE } from '../realtime';
+import { getDatabaseId } from '../secrets';
 import { getUnreadCount } from '../services/messages';
 
 /**
@@ -17,11 +18,23 @@ const SEEN_WRITE_INTERVAL_MS = 15_000;
 const EVENT_TTL_MS = 10 * 60_000;
 const MAX_EVENTS = 200;
 
-const pollQuery = z.object({ after: z.coerce.number().int().min(0).optional() });
+const pollQuery = z.object({ after: z.string().max(64).optional() });
+
+/**
+ * Cursors are "<database id>:<last event id>". Event ids only mean something in the database that
+ * issued them: on Vercel without Turso, consecutive polls can reach instances with different /tmp
+ * databases. A cursor from another database is treated as a fresh start (no backlog, no replays).
+ */
+function parseCursor(raw: string | undefined): number | undefined {
+  if (!raw) return undefined;
+  const [db, id] = raw.split(':');
+  const n = Number(id);
+  return db === getDatabaseId() && Number.isInteger(n) && n >= 0 ? n : undefined;
+}
 
 router.get('/poll', async (req, res) => {
   const me = currentUserId(req);
-  const { after } = pollQuery.parse(req.query);
+  const after = parseCursor(pollQuery.parse(req.query).after);
   const now = Date.now();
 
   // Presence heartbeat, written at most every 15 s per user.
@@ -51,9 +64,9 @@ router.get('/poll', async (req, res) => {
     await prisma.realtimeEvent.deleteMany({ where: { createdAt: { lt: new Date(now - EVENT_TTL_MS) } } });
   }
 
-  const cursor = events.length ? events[events.length - 1].id : Math.max(after ?? 0, latest?.id ?? 0);
+  const last = events.length ? events[events.length - 1].id : Math.max(after ?? 0, latest?.id ?? 0);
   res.json({
-    cursor,
+    cursor: `${getDatabaseId()}:${last}`,
     events: events.map((e) => ({ type: e.type, payload: JSON.parse(e.payload) as unknown })),
     onlineUserIds: online.map((u) => u.id),
     unreadCount,

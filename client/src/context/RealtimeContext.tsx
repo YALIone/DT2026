@@ -1,7 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { io } from 'socket.io-client';
 import { api } from '../lib/api';
-import { API_URL, tokenStore } from '../lib/config';
+import { API_URL, REALTIME_MODE, tokenStore } from '../lib/config';
 import { useLatest } from '../lib/hooks';
 import { PollingTransport, SocketTransport, type RealtimeTransport } from '../lib/realtime';
 import { useAuth } from './AuthContext';
@@ -17,8 +16,9 @@ interface RealtimeValue {
 
 const RealtimeContext = createContext<RealtimeValue | null>(null);
 
-function createSocketTransport(): RealtimeTransport {
-  // Same origin: the session cookie rides along with the handshake. Separate API host: send the token.
+async function createSocketTransport(): Promise<RealtimeTransport> {
+  // Loaded on demand, so polling-only builds (Vercel) never fetch or start Socket.IO.
+  const { io } = await import('socket.io-client');
   const options = {
     withCredentials: true,
     transports: ['websocket', 'polling'],
@@ -27,41 +27,52 @@ function createSocketTransport(): RealtimeTransport {
   return new SocketTransport(API_URL ? io(API_URL, options) : io(options));
 }
 
+/** "auto" asks the server; if that fails, poll (never risk failing WebSocket handshakes). */
+async function resolveMode(): Promise<'socket' | 'polling'> {
+  if (REALTIME_MODE !== 'auto') return REALTIME_MODE;
+  try {
+    return (await api.health()).realtime;
+  } catch {
+    return 'polling';
+  }
+}
+
 export function RealtimeProvider({ children }: { children: ReactNode }) {
-  const { user, logout } = useAuth();
+  const { user, verifySession } = useAuth();
   const userId = user?.id;
   const [socket, setSocket] = useState<RealtimeTransport | null>(null);
   const [connected, setConnected] = useState(false);
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(() => new Set());
   const [unreadDmCount, setUnreadDmCount] = useState(0);
-  const logoutRef = useLatest(logout);
+  const verifyRef = useLatest(verifySession);
 
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
     let transport: RealtimeTransport | null = null;
 
-    // The server says which transport it supports: WebSockets can't be held open on serverless hosts.
-    api
-      .health()
-      .then((h) => h.realtime)
-      .catch(() => 'socket' as const)
-      .then((mode) => {
-        if (cancelled) return;
-        const t = mode === 'polling' ? new PollingTransport() : createSocketTransport();
-        transport = t;
-        t.on('connect', () => setConnected(true));
-        t.on('disconnect', () => setConnected(false));
-        t.on('connect_error', (err: Error) => {
-          setConnected(false);
-          if (err.message === 'unauthorized') void logoutRef.current();
-        });
-        t.on('presence:update', ({ onlineUserIds }: { onlineUserIds: string[] }) => {
-          setOnlineUserIds(new Set(onlineUserIds));
-        });
-        t.on('dm:unread', ({ count }: { count: number }) => setUnreadDmCount(count));
-        setSocket(t);
+    void (async () => {
+      const mode = await resolveMode();
+      if (cancelled) return;
+      const t = mode === 'polling' ? new PollingTransport() : await createSocketTransport();
+      if (cancelled) {
+        t.close();
+        return;
+      }
+      transport = t;
+      t.on('connect', () => setConnected(true));
+      t.on('disconnect', () => setConnected(false));
+      t.on('connect_error', (err: Error) => {
+        setConnected(false);
+        // A rejected handshake is not proof the session is gone: confirm with /auth/me first.
+        if (err.message === 'unauthorized') void verifyRef.current();
       });
+      t.on('presence:update', ({ onlineUserIds }: { onlineUserIds: string[] }) => {
+        setOnlineUserIds(new Set(onlineUserIds));
+      });
+      t.on('dm:unread', ({ count }: { count: number }) => setUnreadDmCount(count));
+      setSocket(t);
+    })();
 
     return () => {
       cancelled = true;
@@ -69,7 +80,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       setSocket(null);
       setConnected(false);
     };
-  }, [userId, logoutRef]);
+  }, [userId, verifyRef]);
 
   const isOnline = useCallback((id: string) => onlineUserIds.has(id), [onlineUserIds]);
 

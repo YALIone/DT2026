@@ -4,7 +4,7 @@ import AuthShell from '../components/AuthShell';
 import TagInput from '../components/TagInput';
 import { Alert, FieldError, Spinner } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
-import { ApiError, errorMessage } from '../lib/api';
+import { ApiError, errorDetail, errorMessage } from '../lib/api';
 import { SUGGESTED_TAGS } from '../lib/tags';
 
 interface Form {
@@ -78,7 +78,8 @@ export default function RegisterPage() {
         }
         setErrors(fieldErrors);
       }
-      setFormError(errorMessage(err));
+      // Validation problems read best as-is; server or network failures show their HTTP status.
+      setFormError(err instanceof ApiError && err.status >= 400 && err.status < 500 ? errorMessage(err) : errorDetail(err));
     } finally {
       setSubmitting(false);
     }

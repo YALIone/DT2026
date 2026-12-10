@@ -1,5 +1,5 @@
 import type { Socket } from 'socket.io-client';
-import { api, ApiError, errorMessage } from './api';
+import { api, errorMessage } from './api';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Listener = (payload: any) => void;
@@ -64,7 +64,7 @@ export class PollingTransport implements RealtimeTransport {
   connected = false;
 
   private listeners = new Map<string, Set<Listener>>();
-  private cursor: number | undefined;
+  private cursor: string | undefined;
   private timer: number | undefined;
   private inFlight = false;
   private pollAgain = false;
@@ -168,11 +168,8 @@ export class PollingTransport implements RealtimeTransport {
         this.dispatch('dm:unread', { count: data.unreadCount });
       }
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        this.dispatch('connect_error', new Error('unauthorized'));
-        this.close();
-        return;
-      }
+      // Any failure, including 401, only backs off. The API client reports 401s to the auth layer,
+      // which confirms with /auth/me before signing out (and that unmounts this transport).
       this.failures += 1;
       if (this.connected) {
         this.connected = false;

@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { type Express } from 'express';
 import { requireAuth } from './auth';
+import { dbReadyMiddleware } from './bootstrap';
 import { errorHandler } from './errors';
 import authRouter from './routes/auth';
 import dmRouter from './routes/dm';
@@ -22,6 +23,9 @@ export function createApp({ serveClient = false }: { serveClient?: boolean } = {
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
 
+  // Every API request waits for schema + seed + secrets; on a cold serverless instance the first
+  // parallel requests all wait for the same initialisation.
+  app.use('/api', dbReadyMiddleware);
   app.get('/api/health', (_req, res) => {
     // The client reads `realtime` to choose between Socket.IO and HTTP polling.
     res.json({ ok: true, realtime: config.realtimeMode });

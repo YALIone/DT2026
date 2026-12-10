@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
-import { clearAuthCookie, currentUserId, requireAuth, setAuthCookie, signToken, wantsBearerToken } from '../auth';
+import { clearAuthCookie, currentUserId, requireAuth, setAuthCookie, signToken } from '../auth';
 import { HttpError } from '../errors';
 import { prisma } from '../prisma';
 import { selfUserSelect, toSelfUser } from '../serializers';
@@ -47,9 +47,10 @@ router.post('/register', authLimiter, async (req, res) => {
     select: selfUserSelect,
   });
 
-  const token = signToken(user.id);
+  // The client keeps the token and sends it as a Bearer header; the cookie is a same-origin fallback.
+  const token = signToken(user);
   setAuthCookie(res, token);
-  res.status(201).json({ user: toSelfUser(user), ...(wantsBearerToken(req) ? { token } : {}) });
+  res.status(201).json({ user: toSelfUser(user), token });
 });
 
 router.post('/login', authLimiter, async (req, res) => {
@@ -58,10 +59,10 @@ router.post('/login', authLimiter, async (req, res) => {
   const valid = await bcrypt.compare(input.password, user?.passwordHash ?? DUMMY_HASH);
   if (!user || !valid) throw new HttpError(401, 'Invalid email or password');
 
-  const token = signToken(user.id);
+  const token = signToken(user);
   setAuthCookie(res, token);
   const profile = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: selfUserSelect });
-  res.json({ user: toSelfUser(profile), ...(wantsBearerToken(req) ? { token } : {}) });
+  res.json({ user: toSelfUser(profile), token });
 });
 
 router.post('/logout', (_req, res) => {

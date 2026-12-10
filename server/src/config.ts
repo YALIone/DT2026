@@ -12,14 +12,21 @@ const isServerless = !!process.env.VERCEL;
  *  - DATABASE_URL=libsql://...       Turso / libSQL, persistent and shared by all serverless instances
  *  - unset on Vercel                 /tmp/confnet.db: writable but ephemeral and per instance (demo only)
  */
-if (!process.env.DATABASE_URL) {
-  process.env.DATABASE_URL = isServerless
-    ? `file:${path.join(os.tmpdir(), 'confnet.db').replace(/\\/g, '/')}`
-    : 'file:./dev.db';
-}
-const databaseUrl = process.env.DATABASE_URL;
+// One connection on /tmp: requests on an instance queue instead of fighting over SQLite's write lock.
+const databaseUrl =
+  process.env.DATABASE_URL ||
+  (isServerless
+    ? `file:${path.posix.join(os.tmpdir().replace(/\\/g, '/'), 'confnet.db')}?connection_limit=1`
+    : 'file:./dev.db');
+// Prisma reads DATABASE_URL from the environment, so it must be set before the client is created.
+process.env.DATABASE_URL = databaseUrl;
 const useLibsql =
   process.env.DATABASE_DRIVER === 'libsql' || /^(libsql|https?|wss?):\/\//i.test(databaseUrl);
+/**
+ * A local SQLite file on a serverless host: every instance has its own copy, wiped on cold start.
+ * Anything that must agree across instances (token secret, user rows) can't live only in it.
+ */
+const ephemeralDatabase = isServerless && !useLibsql;
 
 function parseTrustProxy(value: string | undefined): boolean | number | string {
   // Vercel's edge is one hop and overwrites X-Forwarded-For with the real client IP.
@@ -37,8 +44,12 @@ export const config = {
   port: Number(process.env.PORT) || 4000,
   databaseUrl,
   useLibsql,
+  ephemeralDatabase,
   databaseAuthToken: process.env.DATABASE_AUTH_TOKEN || process.env.TURSO_AUTH_TOKEN || undefined,
-  /** Explicit secret from the environment; when absent a random one is generated and stored in the database. */
+  /**
+   * Explicit secret from the environment. When absent: a random secret stored in the (shared) database,
+   * or, on an ephemeral per-instance database, a fixed fallback so tokens verify on every instance.
+   */
   jwtSecretFromEnv:
     configuredSecret.length >= 16 && configuredSecret !== 'change-me-to-a-long-random-string' ? configuredSecret : null,
   jwtExpiresInSeconds: 60 * 60 * 24 * 7,

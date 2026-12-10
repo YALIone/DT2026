@@ -9,7 +9,7 @@ import type {
   SelfUser,
   TagCount,
 } from './types';
-import { API_URL, USE_BEARER_TOKEN, tokenStore } from './config';
+import { API_URL, tokenStore } from './config';
 
 export type FieldErrors = Partial<Record<string, string[]>>;
 
@@ -23,10 +23,13 @@ export class ApiError extends Error {
   }
 }
 
-let unauthorizedHandler: (() => void) | null = null;
+let unauthorizedHandler: ((error: ApiError) => void) | null = null;
 
-/** Called when an authenticated request comes back 401 (expired or revoked session). */
-export function onUnauthorized(handler: (() => void) | null): void {
+/**
+ * Called when a data request comes back 401. The handler re-checks the session with /auth/me before
+ * logging anyone out, so one failed request (cold start, another instance) can't end a session.
+ */
+export function onUnauthorized(handler: ((error: ApiError) => void) | null): void {
   unauthorizedHandler = handler;
 }
 
@@ -35,11 +38,9 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   try {
     const headers: Record<string, string> = {};
     if (body !== undefined) headers['Content-Type'] = 'application/json';
-    if (USE_BEARER_TOKEN) {
-      headers['X-Auth-Mode'] = 'bearer';
-      const token = tokenStore.get();
-      if (token) headers.Authorization = `Bearer ${token}`;
-    }
+    // Read on every call: a token stored at login is used by the very next request.
+    const token = tokenStore.get();
+    if (token) headers.Authorization = `Bearer ${token}`;
     response = await fetch(`${API_URL}/api${path}`, {
       method,
       credentials: 'include',
@@ -47,7 +48,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    throw new ApiError(0, 'Cannot reach the server. Check your connection and that the backend is running.');
+    throw new ApiError(0, 'Cannot reach the server. Check your connection and try again.');
   }
 
   const text = await response.text();
@@ -62,11 +63,9 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
   if (!response.ok) {
     const payload = (data ?? {}) as { error?: string; fieldErrors?: FieldErrors };
-    if (response.status === 401 && path !== '/auth/login' && path !== '/auth/register') {
-      tokenStore.clear();
-      if (!path.startsWith('/auth/')) unauthorizedHandler?.();
-    }
-    throw new ApiError(response.status, payload.error ?? `Request failed (${response.status})`, payload.fieldErrors);
+    const error = new ApiError(response.status, payload.error ?? `Request failed (HTTP ${response.status})`, payload.fieldErrors);
+    if (response.status === 401 && !path.startsWith('/auth/')) unauthorizedHandler?.(error);
+    throw error;
   }
   return data as T;
 }
@@ -113,13 +112,13 @@ export const api = {
   health: () => request<{ ok: true; realtime: 'socket' | 'polling' }>('GET', '/health'),
 
   // Realtime over HTTP (serverless hosting)
-  realtimePoll: (after?: number) =>
+  realtimePoll: (after?: string) =>
     request<{
-      cursor: number;
+      cursor: string;
       events: Array<{ type: string; payload: unknown }>;
       onlineUserIds: string[];
       unreadCount: number;
-    }>('GET', `/realtime/poll${query({ after: after === undefined ? undefined : String(after) })}`),
+    }>('GET', `/realtime/poll${query({ after })}`),
   sendTyping: (input: { scope: 'general'; isTyping: boolean } | { scope: 'dm'; to: string; isTyping: boolean }) =>
     request<{ ok: true }>('POST', '/realtime/typing', input),
   sendGeneral: (content: string) => request<{ message: GeneralMessage }>('POST', '/general', { content }),
@@ -128,6 +127,7 @@ export const api = {
 
   // Auth
   me: () => request<{ user: SelfUser }>('GET', '/auth/me'),
+  // login/register store the token synchronously before returning, i.e. before the caller navigates.
   login: async (email: string, password: string) => {
     const result = await request<{ user: SelfUser; token?: string }>('POST', '/auth/login', { email, password });
     tokenStore.set(result.token);
@@ -139,11 +139,9 @@ export const api = {
     return result;
   },
   logout: async () => {
-    try {
-      return await request<{ ok: true }>('POST', '/auth/logout');
-    } finally {
-      tokenStore.clear();
-    }
+    tokenStore.clear();
+    // Also clears the HTTP-only cookie; signing out locally doesn't depend on this succeeding.
+    await request<{ ok: true }>('POST', '/auth/logout').catch(() => undefined);
   },
 
   // Attendees
@@ -183,6 +181,12 @@ export const api = {
       `/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}`,
     ),
 };
+
+/** Message plus HTTP status, for errors that aren't a user's own mistake (5xx, network, auth). */
+export function errorDetail(err: unknown): string {
+  if (err instanceof ApiError) return err.status ? `${err.message} (HTTP ${err.status})` : err.message;
+  return errorMessage(err);
+}
 
 export function errorMessage(err: unknown): string {
   if (err instanceof ApiError) return err.message;
