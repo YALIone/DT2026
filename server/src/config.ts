@@ -22,7 +22,8 @@ const useLibsql =
   process.env.DATABASE_DRIVER === 'libsql' || /^(libsql|https?|wss?):\/\//i.test(databaseUrl);
 
 function parseTrustProxy(value: string | undefined): boolean | number | string {
-  if (!value) return isServerless ? true : 'loopback';
+  // Vercel's edge is one hop and overwrites X-Forwarded-For with the real client IP.
+  if (!value) return isServerless ? 1 : 'loopback';
   if (value === 'true') return true;
   if (value === 'false') return false;
   return /^\d+$/.test(value) ? Number(value) : value;

@@ -30,23 +30,22 @@ async function tableExists(prisma: PrismaClient, name: string): Promise<boolean>
 }
 
 /**
- * Applies the embedded Prisma migrations that this database hasn't seen yet. Used where the Prisma
- * CLI can't run (serverless functions, Turso). Migrations already applied by `prisma migrate deploy`
- * are recognised from Prisma's own ledger, so this is safe on every database.
+ * Applies the embedded Prisma migrations to a database that Prisma Migrate does NOT manage: a Turso /
+ * libSQL database or the /tmp SQLite file on Vercel, where the Prisma CLI can't run.
+ *
+ * A database that has Prisma's `_prisma_migrations` table belongs to `prisma migrate deploy` (local
+ * dev, `npm start`) and is left untouched. Applying migrations from two places would make the CLI
+ * re-run statements that already ran, mark the migration failed and block startup with P3009.
  */
 export async function ensureSchema(prisma: PrismaClient): Promise<number> {
+  if (await tableExists(prisma, '_prisma_migrations')) return 0;
+
   await prisma.$executeRawUnsafe(
     `CREATE TABLE IF NOT EXISTS "${LEDGER}" ("name" TEXT NOT NULL PRIMARY KEY, "appliedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
   );
   const applied = new Set(
     (await prisma.$queryRawUnsafe<Array<{ name: string }>>(`SELECT name FROM "${LEDGER}"`)).map((r) => r.name),
   );
-  if (await tableExists(prisma, '_prisma_migrations')) {
-    const rows = await prisma.$queryRawUnsafe<Array<{ migration_name: string }>>(
-      `SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL`,
-    );
-    rows.forEach((r) => applied.add(r.migration_name));
-  }
 
   let count = 0;
   for (const migration of MIGRATIONS) {
@@ -55,7 +54,7 @@ export async function ensureSchema(prisma: PrismaClient): Promise<number> {
       try {
         await prisma.$executeRawUnsafe(idempotent(statement));
       } catch (err) {
-        // Another instance may have applied the same ALTER concurrently.
+        // Another cold-starting instance may have applied the same ALTER concurrently.
         if (!/duplicate column|already exists/i.test(String((err as Error)?.message ?? err))) throw err;
       }
     }
