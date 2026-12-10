@@ -1,0 +1,29 @@
+{
+  "name": "confnet",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Conference networking & community app: profiles, private chat, general chat and community posts.",
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "setup": "node scripts/setup.mjs && npm install && npm run db:migrate && npm run db:seed",
+    "dev": "concurrently -k -n server,client -c blue,magenta \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "npm run build -w server && npm run build -w client",
+    "start": "npm run start -w server",
+    "typecheck": "npm run typecheck -w server && npm run typecheck -w client",
+    "db:migrate": "npm run migrate -w server",
+    "db:seed": "npm run seed -w server",
+    "db:reset": "npm run seed:reset -w server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.5"
+  },
+  "engines": {
+    "node": ">=20.19"
+  },
+  "overrides": {
+    "ws": "^8.23.2"
+  }
+}

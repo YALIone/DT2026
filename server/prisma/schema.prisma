@@ -1,0 +1,105 @@
+// Conference networking app data model.
+// SQLite has no enum or array columns in Prisma, so:
+//   - Post.type is a string validated by the API to be "MEETUP" or "DISCUSSION"
+//   - tags are stored as a JSON-encoded string array
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  affiliation  String   @default("")
+  bio          String   @default("")
+  tags         String   @default("[]")
+  avatarColor  String   @default("#4f46e5")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sentMessages     DirectMessage[]   @relation("SentMessages")
+  receivedMessages DirectMessage[]   @relation("ReceivedMessages")
+  generalMessages  GeneralMessage[]
+  posts            Post[]
+  participations   PostParticipant[]
+  comments         Comment[]
+}
+
+model DirectMessage {
+  id         String   @id @default(cuid())
+  senderId   String
+  receiverId String
+  content    String
+  isRead     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  sender   User @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver User @relation("ReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@index([senderId, receiverId, createdAt])
+  @@index([receiverId, isRead])
+}
+
+model GeneralMessage {
+  id        String   @id @default(cuid())
+  senderId  String
+  content   String
+  createdAt DateTime @default(now())
+
+  sender User @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+}
+
+model Post {
+  id           String    @id @default(cuid())
+  authorId     String
+  type         String
+  title        String
+  content      String
+  eventTime    DateTime?
+  location     String?
+  maxSpots     Int?
+  sessionTitle String?
+  tags         String    @default("[]")
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  author       User              @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  participants PostParticipant[]
+  comments     Comment[]
+
+  @@index([type, createdAt])
+}
+
+model PostParticipant {
+  id        String   @id @default(cuid())
+  postId    String
+  userId    String
+  createdAt DateTime @default(now())
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, userId])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  postId    String
+  authorId  String
+  content   String
+  createdAt DateTime @default(now())
+
+  post   Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([postId, createdAt])
+}
